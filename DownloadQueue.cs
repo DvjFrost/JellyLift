@@ -12,6 +12,7 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
     private sealed record Job(Guid Id,DownloadRequest Request,string Name)
     {
         public string State {get;set;}="Ожидает";
+        public Guid? Batch {get;init;}
         public int Percent {get;set;}
     }
     private readonly List<Job> jobs=[];
@@ -27,22 +28,46 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
     }
     public object Status()
     {
-        lock(jobs)return jobs.AsEnumerable().Reverse().Select(j=>new{j.Id,j.Name,j.State,j.Percent,
+        lock(jobs)return jobs.OrderBy(j=>j.State switch{"Загрузка"=>0,"Ожидает"=>1,_=>2})
+            .Select(j=>new{j.Id,j.Name,j.State,j.Percent,j.Batch,
             j.Request.Codec,j.Request.Height,j.Request.Voice,CanCancel=j.State is "Ожидает" or "Загрузка"}).ToArray();
     }
-    public bool Add(DownloadRequest r,string name)
+    public int Add(DownloadRequest[] selection,string name,string root,bool series)
     {
-        var stem=DownloadCatalog.Stem(r.Season,r.Episode);
+        var batch=selection.Length>1?Guid.NewGuid():(Guid?)null;
+        var pending=new List<Job>();
+        foreach(var r in selection)
+        {
+            var stem=DownloadCatalog.Stem(r.Season,r.Episode);
+            var path=series?Path.Combine(root,name,$"Season {r.Season:00}",stem):Path.Combine(root,name,name);
+            if(File.Exists(path+(r.Codec=="h264"?".mp4":".mkv")))continue;
+            pending.Add(new Job(Guid.NewGuid(),r,name+(series?" · "+stem:"")){Batch=batch});
+        }
         lock(jobs)
         {
-            if(file!=Path.Combine(Plugin.Current.Configuration.Root,"downloads.json")||jobs.Count(j=>j.State is "Ожидает" or "Загрузка")>=20||
-                jobs.Any(j=>j.Request==r&&j.State is "Ожидает" or "Загрузка"))return false;
-            if(jobs.Count>=80)jobs.RemoveAt(jobs.FindIndex(j=>j.State is not ("Ожидает" or "Загрузка")));
-            var job=new Job(Guid.NewGuid(),r,name+(r.Episode=="0"?"":" · "+stem));
-            jobs.Add(job);
-            try{Save();}catch{jobs.Remove(job);throw;}
+            if(file!=Path.Combine(Plugin.Current.Configuration.Root,"downloads.json"))return 0;
+            var activeJobs=jobs.Where(j=>j.State is "Ожидает" or "Загрузка").ToArray();
+            if(activeJobs.Select(j=>j.Batch??j.Id).Distinct().Count()>=20)return 0;
+            static object Key(DownloadRequest r)=>(r.Destination,r.Id,r.Season,r.Episode,r.Codec=="h264");
+            var existing=activeJobs.Select(j=>Key(j.Request)).ToHashSet();
+            pending.RemoveAll(j=>existing.Contains(Key(j.Request)));
+            if(pending.Count==0)return 0;
+            var start=jobs.Count;
+            jobs.AddRange(pending);
+            try{Save();}catch{jobs.RemoveRange(start,pending.Count);throw;}
             if(wake.CurrentCount==0)wake.Release();
-            return true;
+            return pending.Count;
+        }
+    }
+    public int ClearHistory()
+    {
+        lock(jobs)
+        {
+            var before=jobs.ToArray();
+            int count=jobs.RemoveAll(j=>DownloadSelection.Clearable(j.State));
+            if(count==0)return 0;
+            try{Save();}catch{jobs.Clear();jobs.AddRange(before);throw;}
+            return count;
         }
     }
     public bool RemoveHistory(Guid id)
@@ -54,6 +79,18 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             var row=jobs[i];
             jobs.RemoveAt(i);
             try{Save();}catch{jobs.Insert(i,row);throw;}
+            return true;
+        }
+    }
+    public bool CancelBatch(Guid batch)
+    {
+        lock(jobs)
+        {
+            var pending=jobs.Where(j=>j.Batch==batch&&j.State is "Ожидает" or "Загрузка").ToArray();
+            if(pending.Length==0)return false;
+            if(current?.Batch==batch)active?.Cancel();
+            foreach(var j in pending)j.State="Отменено";
+            Save();
             return true;
         }
     }
@@ -86,14 +123,20 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             if(completed.Length>0)
             {
                 await Task.Delay(12000,ct);
+                var knownTitles=new Dictionary<int,LocalTitle>();
+                var folders=library.GetVirtualFolders();
                 foreach(var job in completed)
                 {
                     try
                     {
                         var r=job.Request;
-                        var title=DownloadCatalog.Find(null,r.Id).SingleOrDefault();
-                        if(title==null)continue;
-                        var dest=DownloadLibraries.Resolve(library.GetVirtualFolders(),root,r.Destination,title.Series);
+                        if(!knownTitles.TryGetValue(r.Id,out var title))
+                        {
+                            title=DownloadCatalog.Find(null,r.Id).SingleOrDefault();
+                            if(title==null)continue;
+                            knownTitles.Add(r.Id,title);
+                        }
+                        var dest=DownloadLibraries.Resolve(folders,root,r.Destination,title.Series);
                         if(dest==null)continue;
                         var prefix=Path.Combine(dest,title.Name);
                         var output=(title.Series?Path.Combine(prefix,$"Season {r.Season:00}",DownloadCatalog.Stem(r.Season,r.Episode)):Path.Combine(prefix,title.Name))+(r.Codec=="h264"?".mp4":".mkv");
@@ -176,7 +219,7 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             ??throw new InvalidDataException();
         var streams=await DownloadCatalog.Streams(t,r.Season,r.Episode,r.Codec,ct);
         var video=streams.Video.FirstOrDefault(v=>v.Height==r.Height)??throw new InvalidDataException();
-        var audio=streams.Audio.ElementAtOrDefault(r.Audio);
+        var audio=streams.Audio.ElementAtOrDefault(DownloadSelection.VoiceIndex(streams.Audio.Select(a=>a.Name).ToArray(),r.Audio,r.Voice));
         if(audio==null||audio.Name!=r.Voice)throw new InvalidDataException();
         var dir=Path.Combine(root,t.Name);
         if(t.Series)dir=Path.Combine(dir,$"Season {r.Season:00}");

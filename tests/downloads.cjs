@@ -10,12 +10,12 @@ const ApiClient={
  getJSON:async url=>{
   if(url.includes('Search'))return [{Id:400,Name:'Dexter',Series:true}];
   if(url.includes('Libraries'))return [{Series:false,Id:'movie'},{Series:true,Id:'tv'}];
-  if(url.includes('Episodes'))return ['S01E02-E03'];
+  if(url.includes('Episodes'))return ['S02E01','S01E02-E03','S01E04'];
   if(url.includes('Options')){
-   assert.match(url,/season=1&episode=2-3&codec=h264/);
+   assert.match(url,/season=(1&episode=2-3|2&episode=1)&codec=h264/);
    return {Heights:[1080,720,360],Audio:['Fox','Fox']};
   }
-  return removed?[]:[{Id:"job",Name:"Done",Codec:"h264",CanCancel:false}];
+  return removed?[]:[{Id:"job",Name:"Done",State:"Готово",Codec:"h264",CanCancel:false}];
  }
 };
 vm.runInNewContext(script,{document:{createElement:node,querySelector:()=>({querySelector:s=>get(s.slice(3)),addEventListener(){}})},
@@ -30,6 +30,18 @@ vm.runInNewContext(script,{document:{createElement:node,querySelector:()=>({quer
  get('Voice').value='1';
  await get('Pick').onsubmit(event);
  assert.deepEqual(request,{Id:400,Season:1,Episode:'2-3',Codec:'h264',Height:720,Audio:1,Voice:'Fox',Destination:'tv'});
+ get('Season').value='-1';await get('Season').onchange();
+ assert.equal(get('Episode').disabled,true);
+ await get('Pick').onsubmit(event);
+ assert.equal(request.Season,-1);assert.equal(request.Episode,'*');
+ get('Season').value='2';await get('Season').onchange();
+ assert.equal(get('Episode').disabled,false);assert.equal(get('Episode').children.length,2);
+ await get('Pick').onsubmit(event);
+ assert.equal(request.Season,2);assert.equal(request.Episode,'*');
+ assert.equal(get('Clear').disabled,false);
+ await get('Clear').onclick();assert.equal(removed,'Lift/Downloads/history');
+ assert.equal(get('Clear').disabled,true);
+ removed=null;await get('Pick').onsubmit(event);
  const button=get('Jobs').children[0].children[1];
  await button.onclick();
  assert.equal(removed,'Lift/Downloads/history/job');

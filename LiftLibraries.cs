@@ -73,6 +73,12 @@ public sealed class LiftLibraries(ILibraryManager library,MediaBrowser.Model.IO.
             var folder=library.FindByPath(root,true) as Folder;
             if(folder==null && Guid.TryParse(location.ItemId,out var guid))folder=library.GetItemById(guid) as Folder;
             if(folder==null)throw new InvalidOperationException("Local library missing");
+            var parent=Path.GetDirectoryName(output)!;
+            if(Path.GetFileName(parent).StartsWith("Season ",StringComparison.Ordinal))
+            {
+                folder=library.FindByPath(parent,true) as Folder
+                    ??library.FindByPath(Path.GetDirectoryName(parent)!,true) as Folder??folder;
+            }
             var opts=new MetadataRefreshOptions(new DirectoryService(fs)){
                 MetadataRefreshMode=MetadataRefreshMode.Default,ImageRefreshMode=MetadataRefreshMode.Default,
                 ReplaceAllImages=false,ReplaceAllMetadata=false,EnableRemoteContentProbe=false};

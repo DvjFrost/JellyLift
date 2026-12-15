@@ -72,6 +72,7 @@ namespace Lift
         static async Task Main()
         {
             BatchTests.Run();
+            SelectionTests.Run();
             await StreamTests.Run();
             await SegmentTests.Run();
             if(TitleMatch.Names("Мумия возвращается / Мумия 2").Length!=2||

@@ -40,7 +40,7 @@ public sealed class Registration : IPluginServiceRegistrator
         services.AddHostedService(sp=>sp.GetRequiredService<LiftLibraries>());
         services.AddSingleton<DownloadQueue>();
         services.AddHostedService(sp=>sp.GetRequiredService<DownloadQueue>());
-        services.Configure<MvcOptions>(options => { options.Filters.Add(new VoiceFilter());options.Filters.Add(new TrackLabels()); });
+        services.Configure<MvcOptions>(options => { options.Filters.Add(new DashboardConfigurationFilter());options.Filters.Add(new VoiceFilter());options.Filters.Add(new TrackLabels()); });
     }
 }
 

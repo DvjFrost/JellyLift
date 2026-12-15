@@ -8,8 +8,6 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Lift;
 
-public record DownloadRequest(int Id,int Season,string Episode,string Codec,int Height,int Audio,string Voice,string Destination);
-
 internal record LocalTitle(int Id,string Name,bool Series,string Directory);
 internal static class DownloadCatalog
 {
@@ -98,13 +96,24 @@ public sealed class DownloadsController(ILibraryManager library,DownloadQueue qu
         if(request.Id<1||request.Height<1||request.Audio<0||request.Codec is not ("h264" or "vp9" or "av1")||
            request.Voice.Length>300||request.Episode.Length>15||request.Destination.Length!=64||
            DownloadCatalog.Find(null,request.Id).SingleOrDefault() is not {} title||
-           DownloadLibraries.Resolve(library.GetVirtualFolders(),Plugin.Current.Configuration.Root,request.Destination,title.Series)==null)
+           DownloadLibraries.Resolve(library.GetVirtualFolders(),Plugin.Current.Configuration.Root,request.Destination,title.Series) is not {} root)
             return BadRequest();
-        try{return queue.Add(request,title.Name)?Accepted():Conflict();}
+        try
+        {
+            var selection=title.Series?DownloadSelection.Expand(request,DownloadCatalog.Episodes(title)):
+                request.Season==0&&request.Episode=="0"?[request]:Array.Empty<DownloadRequest>();
+            if(selection.Length==0)return BadRequest();
+            var count=queue.Add(selection,title.Name,root,title.Series);
+            return count>0?Accepted(new{Added=count,Skipped=selection.Length-count}):Conflict();
+        }
         catch(InvalidDataException){return BadRequest();}
     }
+    [HttpDelete("history")]
+    public IActionResult Clear()=>Ok(new{Removed=queue.ClearHistory()});
     [HttpDelete("history/{id:guid}")]
     public IActionResult Remove(Guid id)=>queue.RemoveHistory(id)?Ok():Conflict();
+    [HttpDelete("batch/{id:guid}")]
+    public IActionResult CancelBatch(Guid id)=>queue.CancelBatch(id)?Ok():NotFound();
     [HttpDelete("{id:guid}")]
     public IActionResult Cancel(Guid id)=>queue.Cancel(id)?Ok():NotFound();
 }

@@ -29,6 +29,7 @@
 <form id="ldPick" class="ldBox" hidden>
 <label for="ldTitle">Произведение</label><select is="emby-select" id="ldTitle"></select>
 <div class="ldGrid" style="margin-top:1em">
+<div id="ldSeasonRow"><label for="ldSeason">Сезон</label><select is="emby-select" id="ldSeason"></select></div>
 <div id="ldEpisodeRow"><label for="ldEpisode">Серия</label><select is="emby-select" id="ldEpisode"></select></div>
 <div><label for="ldCodec">Кодек и контейнер</label><select is="emby-select" id="ldCodec"><option value="h264">H.264 · MP4</option><option value="vp9">VP9 · MKV</option><option value="av1">AV1 · MKV</option></select></div>
 <div><label for="ldHeight">Разрешение</label><select is="emby-select" id="ldHeight"></select></div>
@@ -39,7 +40,8 @@
 <p><button type="submit" id="ldAdd" is="emby-button" class="raised button-submit" disabled>Добавить в очередь</button></p>
 <small>Одна озвучка. Субтитры в файл не добавляются. Для сборки потребуется свободное место примерно на две копии видео. Существующие файлы сохраняются.</small>
 </form>
-<h3>Очередь загрузок</h3><div id="ldJobs"></div>
+<div class="ldRow"><h3 style="flex:1">Очередь загрузок</h3><button type="button" is="emby-button" class="raised" id="ldClear" disabled>Очистить</button></div>
+<small>Очистка убирает завершённые и отменённые загрузки. Файлы остаются в библиотеке.</small><div id="ldJobs"></div>
 </div></div>
 <script>
 (function(){
@@ -47,11 +49,11 @@ const page=document.querySelector('#liftDownloads'), f=id=>page.querySelector('#
 const url=p=>ApiClient.getUrl('Lift/Downloads'+p),get=p=>ApiClient.getJSON(url(p));
 const msg=t=>f('Message').textContent=t;
 const fill=(id,list)=>{const el=f(id);el.textContent='';for(const [v,t] of list)el.appendChild(new Option(t,v));};
-let timer,titles=[],generation=0,request;
+let timer,titles=[],episodes=[],generation=0,request;
 function reset(){request=null;f('Add').disabled=true;fill('Height',[]);fill('Voice',[]);msg('');return ++generation;}
 async function choose(){
  const g=reset(),t=titles[f('Title').selectedIndex];if(!t)return;
- f('EpisodeRow').hidden=!t.Series;fill('Episode',[]);fill('Dest',[]);
+ episodes=[];f('SeasonRow').hidden=f('EpisodeRow').hidden=!t.Series;fill('Season',[]);fill('Episode',[]);fill('Dest',[]);
  try{
   const libs=(await get('/Libraries')).filter(l=>l.Series===t.Series);
   if(g!==generation)return;
@@ -59,16 +61,31 @@ async function choose(){
   f('Hint').textContent=libs.length?'':('Добавьте в Jellyfin отдельную библиотеку '+(t.Series?'сериалов':'фильмов')+' вне папки Lift.');
   if(t.Series){
    const eps=await get('/Episodes?id='+t.Id);if(g!==generation)return;
-   fill('Episode',eps.map(v=>[v,v]));
+   episodes=eps.map(v=>/^S(\d+)E(\d+(?:-E\d+)?)$/.exec(v)).filter(Boolean)
+    .map(m=>({season:Number(m[1]),episode:m[2].split('-E').map(Number).join('-')}))
+    .sort((a,b)=>a.season-b.season||parseInt(a.episode)-parseInt(b.episode));
+   const seasons=[...new Set(episodes.map(x=>x.season))];
+   fill('Season',[['-1','Все сезоны'],...seasons.map(n=>[String(n),n+' сезон'])]);
+   f('Season').value=String(seasons[0]??-1);
+   loadEpisodes(true);
   }
   await options();
  }catch{if(g===generation)msg('Не удалось загрузить список библиотек или серий.');}
 }
+function loadEpisodes(single=false){
+ const season=Number(f('Season').value);
+ const rows=episodes.filter(x=>x.season===season);
+ fill('Episode',[['*','Все серии'],...rows.map(x=>[x.episode,x.episode.replace('-','–')+' серия'])]);
+ f('Episode').disabled=season===-1;
+ f('Episode').value=single&&rows.length?rows[0].episode:'*';
+}
 async function options(){
  const g=reset(),t=titles[f('Title').selectedIndex];if(!t)return;
- const parts=t.Series?/^S(\d+)E(\d+(?:-E\d+)?)$/.exec(f('Episode').value):['','0','0'];
- if(!parts)return msg('Нет доступных серий.');
- const season=Number(parts[1]),episode=parts[2].split('-E').map(Number).join('-'),codec=f('Codec').value;
+ const scope=t.Series?Number(f('Season').value):0,label=t.Series?f('Episode').value:'0';
+ const chosen=t.Series?episodes.filter(x=>(scope===-1||x.season===scope)&&(label==='*'||x.episode===label)):[{season:0,episode:'0'}];
+ if(!chosen.length)return msg('Нет доступных серий.');
+ const {season,episode}=chosen[0],codec=f('Codec').value;
+ f('Add').textContent='Добавить в очередь'+(chosen.length>1?' · '+chosen.length:'');
  msg('Проверяем доступные потоки…');
  try{
   const data=await get('/Options?id='+t.Id+'&season='+season+'&episode='+episode+'&codec='+codec);
@@ -77,8 +94,8 @@ async function options(){
   fill('Height',data.Heights.map(h=>[h,h+'p']));
   f('Height').value=data.Heights.find(h=>h<=720)??Math.min(...data.Heights);
   fill('Voice',data.Audio.map((a,i)=>[i,data.Audio.indexOf(a)===data.Audio.lastIndexOf(a)?a:a+' · '+(i+1)]));
-  request={Id:t.Id,Season:season,Episode:episode,Codec:codec,AudioNames:data.Audio};
-  f('Add').disabled=!f('Dest').value;msg('');
+  request={Id:t.Id,Season:scope,Episode:label,Codec:codec,AudioNames:data.Audio};
+  f('Add').disabled=!f('Dest').value;msg(chosen.length>1?'Варианты показаны по первой серии. Уже сохранённые файлы будут пропущены. Если выбранного потока нет, у серии появится ошибка.':'');
  }catch{if(g===generation)msg('Не удалось получить потоки. Попробуйте позже.');}
 }
 f('Search').onsubmit=async e=>{
@@ -92,6 +109,7 @@ f('Search').onsubmit=async e=>{
  }catch{if(g===generation)msg('Не удалось выполнить поиск.');}
 };
 f('Title').onchange=choose;
+f('Season').onchange=()=>{loadEpisodes();return options();};
 f('Codec').onchange=f('Episode').onchange=options;
 f('Pick').onsubmit=async e=>{
  e.preventDefault();if(!request||f('Add').disabled)return;
@@ -99,14 +117,21 @@ f('Pick').onsubmit=async e=>{
  try{
   const {AudioNames,...selection}=request;
   const data={...selection,Height:Number(f('Height').value),Audio:Number(f('Voice').value),Voice:AudioNames[Number(f('Voice').value)],Destination:f('Dest').value};
-  await ApiClient.ajax({type:'POST',url:url(''),contentType:'application/json',data:JSON.stringify(data)});
-  if(g===generation)msg('Добавлено в очередь.');await jobs();
- }catch{msg('Проверьте библиотеку и очередь на наличие повторов.');}
+  const result=await ApiClient.ajax({type:'POST',url:url(''),dataType:'json',contentType:'application/json',data:JSON.stringify(data)});
+  if(g===generation)msg(result?.Added?'Добавлено в очередь: '+result.Added+' · Пропущено: '+result.Skipped:'Добавлено в очередь.');await jobs();
+ }catch{msg('Проверьте библиотеку. Возможно, файлы уже сохранены или добавлены в очередь.');}
  finally{if(g===generation)f('Add').disabled=false;}
+};
+f('Clear').onclick=async()=>{
+ f('Clear').disabled=true;
+ try{await ApiClient.ajax({type:'DELETE',url:url('/history')});await jobs();}
+ catch{f('Clear').disabled=false;msg('Не удалось очистить историю.');}
 };
 async function jobs(){
  try{
   const list=await get(''),box=f('Jobs');box.textContent=list.length?'':'Очередь пуста';
+  f('Clear').disabled=!list.some(j=>['Готово','Отменено'].includes(j.State));
+  const batches=new Set();
   for(const j of list){
    const row=document.createElement('div'),info=document.createElement('div'),detail=document.createElement('small');
    row.className='ldBox ldRow';info.textContent=j.Name;
@@ -117,6 +142,12 @@ async function jobs(){
     const b=document.createElement('button');b.className='raised emby-button';b.textContent='Отменить';
     b.onclick=async()=>{try{await ApiClient.ajax({type:'DELETE',url:url('/'+j.Id)});await jobs();}catch{msg('Не удалось отменить загрузку.');}};
     row.append(b);
+    if(j.Batch&&!batches.has(j.Batch)){
+     batches.add(j.Batch);
+     const stop=document.createElement('button');stop.className='raised emby-button';stop.textContent='Отменить группу';
+     stop.onclick=async()=>{try{await ApiClient.ajax({type:'DELETE',url:url('/batch/'+j.Batch)});await jobs();}catch{msg('Не удалось отменить группу.');}};
+     row.append(stop);
+    }
    }else{
     const remove=document.createElement("button");remove.className="raised emby-button";remove.textContent="Убрать из списка";
     remove.onclick=async()=>{remove.disabled=true;try{await ApiClient.ajax({type:"DELETE",url:url("/history/"+j.Id)});await jobs();}catch{remove.disabled=false;msg("Не удалось убрать запись.");}};
