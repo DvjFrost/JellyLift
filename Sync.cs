@@ -141,14 +141,34 @@ internal sealed partial class Sync : IDisposable
     private static string? External(XElement doc,string type)=>doc.Elements("uniqueid").FirstOrDefault(e=>(string?)e.Attribute("type")==type)?.Value;
     internal static int Anchor(List<Feed> fresh,Feed[] prior)
     {
-        int n=Math.Min(30,prior.Length);
-        if(n==0)return -1;
-        for(int i=0;i+n<=fresh.Count;i++)
+        if(prior.Length==0)return -1;
+        int required=Math.Min(30,prior.Length);
+        var positions=prior.Select((item,index)=>(item.Id,index)).ToDictionary(x=>x.Id,x=>x.index);
+        // Updated titles move to the front, leaving gaps in the old order.
+        // Compare IDs here. Discover checks changed hashes independently.
+        int run=0,last=-1,overlap=0,lastKnown=-1;
+        for(int i=0;i<fresh.Count;i++)
         {
-            int k=Array.IndexOf(prior,fresh[i]);
-            if(k>=0 && k+n<=prior.Length && fresh.Skip(i).Take(n).SequenceEqual(prior.Skip(k).Take(n)))return i;
+            if(!positions.TryGetValue(fresh[i].Id,out int index))
+            {
+                last=-1;
+                run=0;
+                continue;
+            }
+            overlap++;
+            lastKnown=i;
+            run=index>last?run+1:1;
+            last=index;
+            if(run>=required)
+            {
+                int start=i-run+1;
+                // A promoted item can also be the first one in the ordered run.
+                return start>0&&positions[fresh[start].Id]>0?start+1:start;
+            }
         }
-        return -1;
+        // A heavily reordered feed may have no long run. Recheck the overlap
+        // conservatively without walking the entire category.
+        return overlap>=required && overlap*5>=prior.Length*4 ? lastKnown+1 : -1;
     }
     private async Task Discover(int kind,bool pilot,CancellationToken ct)
     {
@@ -165,6 +185,7 @@ internal sealed partial class Sync : IDisposable
             var rows=(await Pilot.Read($"list/categories?category={c.Api}&page={page}&limit=100&sort=updated",null,ct)).AsArray();
             pages++;
             if(page==1 && rows.Count==0)throw new InvalidDataException(c.Api+" returned an empty list");
+            int before=fresh.Count;
             foreach(var row in rows)
             {
                 var id=row!["id"]!.GetValue<int>();
@@ -174,6 +195,7 @@ internal sealed partial class Sync : IDisposable
                 var fields=new[]{"name","origin_name","year","quality","serial_status","poster","kp_rating","imdb_rating"};
                 fresh.Add(new Feed(id,Hash(JsonSerializer.Serialize(fields.Select(f=>row[f]?.ToString())))));
             }
+            if(rows.Count>0&&fresh.Count==before)throw new InvalidDataException(c.Api+": repeated feed page");
             boundary=Anchor(fresh,prior);
             if(rows.Count<100 || ((prior.Length==0||boundary>=0)&&(!pilot||fresh.Count>=c.Count)))break;
             if(page==40)throw new InvalidDataException(c.Api+": no overlap within 40 pages, previous snapshot retained");
@@ -266,7 +288,7 @@ internal sealed partial class Sync : IDisposable
         }
         catch(Exception ex) when(ex is not OperationCanceledException)
         {
-            if(job.errors.Count==0)job.errors.Add(ex.GetType().Name);
+            if(job.errors.Count==0)job.errors.Add(ex is InvalidDataException ? ex.Message : ex.GetType().Name);
             throw;
         }
         finally

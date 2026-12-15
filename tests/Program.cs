@@ -73,6 +73,16 @@ namespace Lift
         {
             BatchTests.Run();
             SelectionTests.Run();
+            var previous=Enumerable.Range(1,100).Select(i=>new Sync.Feed(i,"initial")).ToArray();
+            var moved=previous.Where(x=>x.Id%7==0).Reverse().ToList();
+            var reordered=moved.Concat(previous.Where(x=>x.Id%7!=0)).ToList();
+            reordered.Insert(0,new Sync.Feed(101,"new"));
+            if(Sync.Anchor(reordered,previous)!=moved.Count+1||
+               Sync.Anchor(previous.Select(x=>x with{Hash="changed"}).ToList(),previous)!=0||
+               Sync.Anchor(previous.Reverse().ToList(),previous)!=100||
+               Sync.Anchor(previous.Take(29).ToList(),previous)!=-1||
+               Sync.Anchor(previous.ToList(),previous)!=0)throw new Exception("feed overlap");
+            Console.WriteLine("PASS promoted series, changed hashes, reordered feed and insufficient overlap");
             await StreamTests.Run();
             await SegmentTests.Run();
             if(TitleMatch.Names("Мумия возвращается / Мумия 2").Length!=2||
