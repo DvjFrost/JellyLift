@@ -1,3 +1,4 @@
+using MediaBrowser.Controller.Persistence;
 using Microsoft.Extensions.Logging;
 using Jellyfin.Api.Extensions;
 using MediaBrowser.Controller;
@@ -21,6 +22,17 @@ public sealed class Registration : IPluginServiceRegistrator
 {
     public void RegisterServices(IServiceCollection services, IServerApplicationHost host)
     {
+        var persistenceDescriptor = services.LastOrDefault(x => !x.IsKeyedService && x.ServiceType == typeof(IItemPersistenceService));
+        if (persistenceDescriptor is not null)
+        {
+            services.Remove(persistenceDescriptor);
+            services.Add(ServiceDescriptor.Describe(typeof(IItemPersistenceService), sp =>
+            {
+                var inner = (IItemPersistenceService)(persistenceDescriptor.ImplementationInstance ?? persistenceDescriptor.ImplementationFactory?.Invoke(sp)
+                    ?? ActivatorUtilities.CreateInstance(sp, persistenceDescriptor.ImplementationType!));
+                return new LibraryBatchPersistence(inner, sp.GetRequiredService<ILogger<LibraryBatchPersistence>>());
+            }, persistenceDescriptor.Lifetime));
+        }
         services.AddHostedService<ResumeLift>();
         services.AddTransient<Enrich>();
         services.AddHostedService<CardRefresh>();
