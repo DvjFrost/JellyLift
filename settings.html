@@ -22,16 +22,13 @@
 <div>Произведений<b id="ltTotal">…</b></div>
 <div>С ID TMDB<b id="ltMatched">…</b></div>
 <div>Очередь TMDB<b id="ltQueue">…</b></div>
-<div>Файлы Lift<b id="ltSize">…</b></div>
 </div>
 <div class="liftPanel">
 <div class="liftRow"><strong>Обработка TMDB</strong><span id="ltPercent" style="text-align:right"></span></div>
 <progress id="ltBar" max="100" value="0"></progress>
 <p id="ltErrors" class="liftSmall"></p>
 <details id="ltDetails" hidden><summary>Ошибки и расхождения · до 30 карточек</summary><ul id="ltIssues" class="liftSmall"></ul></details>
-<div id="ltPreview" class="liftSmall"></div>
 <div id="ltTasks"></div>
-<p class="liftSmall">Повторная обработка добавляет в очередь ошибки TMDB, пропущенные карточки и расхождения серий. Для обработки очереди включите фоновое дополнение. Размер файлов обновляется раз в 10 минут.</p>
 </div>
 <h2>Расписание Lift</h2>
 <div class="liftPanel">
@@ -53,26 +50,23 @@
 <input is="emby-input" id="VoicePriorities" maxlength="600" placeholder="Например, HDRezka, LostFilm, дубляж">
 <p><label><input type="checkbox" id="RememberVoice"> Запоминать выбранную озвучку сериала для каждого пользователя</label></p>
 <p class="liftSmall">Ручной выбор важнее сохранённого. Если выбранной студии нет, используется список предпочтений или стандартная дорожка Jellyfin. Для запоминания плеер должен сообщать номер воспроизводимой дорожки.</p>
-<div class="inputContainer"><label for="Root">Корневая папка Lift</label><input is="emby-input" required id="Root"></div>
-<div class="inputContainer"><label for="Port">Внутренний HTTP-порт Jellyfin</label><input is="emby-input" id="Port" type="number" min="1" max="65535" required></div>
+<details><summary>Пути и подключение</summary><div class="inputContainer"><label for="Root">Корневая папка Lift</label><input is="emby-input" required id="Root"></div>
+<div class="inputContainer"><label for="Port">Внутренний HTTP-порт Jellyfin</label><input is="emby-input" id="Port" type="number" min="1" max="65535" required></div></details>
 <label><input type="checkbox" is="emby-checkbox" id="Subtitles"> Загружать доступные субтитры при открытии карточки</label>
 <h2>Категории импорта</h2>
-<p>Пробный импорт загружает до 1 000 произведений за запуск. Отключение категории не удаляет ранее созданные файлы.</p>
+<p>Отключение категории не удаляет ранее созданные файлы.</p>
 <div id="categories"></div>
-<h2>Полный импорт</h2>
-<p>Оценка учитывает сохранённые категории и локальные файлы. Кэш и база Jellyfin в расчёт не входят.</p>
+<h2>Обработка каталога</h2>
+<p class="liftSmall">Запросы к API Lift выполняются по одному с интервалом от 750 мс. Для снижения нагрузки на сервер выберите одну карточку TMDB.</p>
 <p><label><input type="checkbox" id="AllowFull"> Разрешить задачу «Lift · Полный импорт»</label></p>
 <p>Сохраните настройки и запустите задачу вручную в планировщике Jellyfin. Прерванный импорт возобновляется после перезапуска сервера, пока опция включена.</p>
-<label for="Workers">Параллельных пакетов Lift или запросов TMDB</label>
+<label for="Workers">Параллельных карточек TMDB</label>
 <select id="Workers" is="emby-select"><option>1</option><option>2</option><option>3</option><option>4</option></select>
 <p><label><input type="checkbox" id="AutoTmdb"> Дополнять новые и изменённые карточки через TMDB в фоне</label></p>
 
 <h2>Ежедневные изменения</h2>
-<p>Задача «Lift · Ежедневные изменения» проверяет ленту по выбранным категориям по расписанию выше. Расписание можно изменить в планировщике Jellyfin.</p>
-<label><input type="checkbox" is="emby-checkbox" id="IncludeNewTitles"> Добавлять из ленты новые произведения сверх тестовой выборки</label>
+<label><input type="checkbox" is="emby-checkbox" id="IncludeNewTitles"> Добавлять из ленты новые произведения</label>
 <p>При выключенной опции добавляются только новые серии и изменения уже импортированных произведений. Существующие файлы не удаляются. Задача продолжает сохранённую очередь при следующем запуске.</p>
-<h2>Карточки и сезоны</h2>
-<p>Для уже импортированной библиотеки запустите «Lift · TMDB для библиотеки» в планировщике. Затем запустите сканирование медиатеки Jellyfin. Задача сохраняет заполненные поля Lift и пропускает неоднозначные совпадения.</p>
 <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
 <button is="emby-button" type="submit" class="raised button-submit block">Сохранить</button>
 </form></div></div>
@@ -107,7 +101,7 @@ const fmt=n=>Number(n).toLocaleString('ru-RU');
 const message=s=>field('liftMessage').textContent=s;
 const get=path=>ApiClient.getJSON(ApiClient.getUrl(path));
 const send=(path,type,data)=>ApiClient.ajax({type,url:ApiClient.getUrl(path),...(data?{data:JSON.stringify(data),contentType:'application/json'}:{})});
-const jobNames={LiftPreview:'Оценить полный импорт',LiftDaily:'Проверить изменения',LiftRetry:'Повторить пропуски TMDB',LiftFull:'Полный импорт',LiftPilot:'Пробный импорт',LiftLoadTest:'Расширить до 10 000',LiftEnrich:'Обновить все карточки TMDB'};
+const jobNames={LiftDaily:'Проверить изменения',LiftRetry:'Повторить пропуски TMDB',LiftFull:'Полный импорт'};
 const states={Completed:'готово',Cancelled:'остановлено',Failed:'ошибка',Aborted:'прервано'};
 function jobs(tasks,now){
  daily=tasks.find(t=>t.Key==='LiftDaily');
@@ -127,7 +121,7 @@ function jobs(tasks,now){
   button.disabled=!['Idle','Running'].includes(t.State)||(!running&&key==='LiftFull'&&!field('AllowFull').checked);
   button.textContent=running?'Остановить':'Запустить';
   button.onclick=async()=>{
-   if(!running&&['LiftFull','LiftPilot','LiftEnrich','LiftLoadTest'].includes(key)&&!window.confirm(name+'? Задача использует сохранённые настройки и может занять много времени.'))return;
+   if(!running&&key==='LiftFull'&&!window.confirm(name+'? Задача использует сохранённые настройки и может занять много времени.'))return;
    button.disabled=true;
    try{await send('ScheduledTasks/Running/'+t.Id,running?'DELETE':'POST');message('Команда отправлена.');await status();}
    catch{message('Не удалось изменить состояние задачи. Проверьте права и сохранённые настройки.');button.disabled=false;}
@@ -164,13 +158,6 @@ async function status(){
   const tasks=await get('ScheduledTasks');
   const s=await get('Lift/Admin/Status'),total=s.Counts.reduce((a,b)=>a+b,0);
   jobs(tasks,s.ServerNow);
-  const p=s.Preview;
-  const gib=n=>n==null?'нет данных':(n/1073741824).toFixed(1)+' ГиБ';
-  field('ltPreview').textContent=p?
-   'Оценка от '+new Date(p.Checked).toLocaleString('ru-RU')+' · Lift '+fmt(p.Counts.reduce((a,b)=>a+b,0))+
-   ' · Дополнительно около '+gib(p.EstimateBytes)+' · Свободно '+gib(p.Free):
-   'Запустите оценку, чтобы узнать объём полного импорта без изменения библиотеки.';
-
   field('ltDetails').hidden=!s.Issues?.length;
   const list=field('ltIssues');list.textContent='';
   for(const issue of s.Issues||[]){
@@ -180,11 +167,10 @@ async function status(){
   }
   field('ltTotal').textContent=fmt(total);field('ltMatched').textContent=fmt(s.Matched);
   field('ltQueue').textContent=fmt(s.Queued);
-  field('ltSize').textContent=s.Bytes==null?'Подсчёт…':s.Bytes>=1073741824?(s.Bytes/1073741824).toFixed(2)+' ГиБ':fmt(Math.round(s.Bytes/1048576))+' МиБ';
   const percent=total?Math.max(0,100*(total-s.Queued)/total):0;
   field('ltPercent').textContent='Вне очереди '+percent.toFixed(1)+'%';field('ltBar').value=percent;
   field('ltErrors').textContent='Без совпадения — '+fmt(s.Missing)+' · Ошибки TMDB — '+fmt(s.Errors)+' · Нумерация — '+fmt(s.Numbering)+' · Ожидают Lift — '+fmt(s.Pending);
-  ['films','cartoons','series','tvshows','cartoon_series','anime_films','anime_series'].forEach((k,i)=>field('count_'+k).textContent=fmt(s.Counts[i])+(p?.Counts[i]?' / '+fmt(p.Counts[i]):''));
+  ['films','cartoons','series','tvshows','cartoon_series','anime_films','anime_series'].forEach((k,i)=>field('count_'+k).textContent=fmt(s.Counts[i]));
  }catch{message('Не удалось загрузить статистику. Проверьте доступ к панели администратора.');}
  finally{busy=false;}
 }
@@ -196,7 +182,7 @@ field('RememberVoice').checked=c.RememberVoice!==false;
 field('VoicePriorities').value=c.VoicePriorities||'';
 devices(c);
 for(const k of ['AutoTmdb','AllowFull'])field(k).checked=c[k];
-clearInterval(timer);status();timer=setInterval(status,10000);
+clearInterval(timer);status();timer=setInterval(status,60000);
 field('Subtitles').checked=c.Subtitles;
 field('IncludeNewTitles').checked=c.IncludeNewTitles;
 Object.keys(categories).forEach(k=>field('cat_'+k).checked=c.EnabledCategories.split(',').includes(k));

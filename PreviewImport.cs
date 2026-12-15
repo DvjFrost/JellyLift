@@ -4,13 +4,8 @@ using System.Text.Json;
 
 namespace Lift;
 
-public sealed class PreviewImport:IScheduledTask
+internal static class PreviewImport
 {
-    public string Name=>"Lift · Оценить полный импорт";
-    public string Key=>"LiftPreview";
-    public string Category=>"Lift";
-    public string Description=>"Проверить размеры выбранных категорий и свободное место без добавления произведений.";
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()=>[];
     internal static readonly int[] Reference=[68809,2804,16563,807,1573,476,1287];
 
     internal static async Task<int> Count(int kind,CancellationToken ct)
@@ -47,51 +42,5 @@ public sealed class PreviewImport:IScheduledTask
             return drive?.AvailableFreeSpace;
         }
         catch(Exception e)when(e is IOException or UnauthorizedAccessException){return null;}
-    }
-
-    internal record Estimate(int[] Counts,int[] Existing,long Files,long Bytes,long? Free,long? EstimateBytes,DateTimeOffset Checked);
-    public async Task ExecuteAsync(IProgress<double> progress,CancellationToken ct)
-    {
-        var cfg=Plugin.Current.Configuration;
-        string root=Path.GetFullPath(Path.Combine(cfg.Root,"Pilot"));
-        Directory.CreateDirectory(root);
-        var kinds=Enumerable.Range(1,7).Where(k=>cfg.EnabledCategories.Split(',').Contains(Pilot.Categories[k-1].Api)).ToArray();
-        if(kinds.Length==0)throw new InvalidOperationException("Выберите категории Lift");
-        var counts=new int[7];var exists=new int[7];
-        var dbPath=Path.Combine(root,"lift.sqlite");
-        if(File.Exists(dbPath))
-        {
-            using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=dbPath,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());
-            db.Open();
-            using var cmd=db.CreateCommand();
-            cmd.CommandText="SELECT kind,count(*) FROM titles GROUP BY kind";
-            using var rows=cmd.ExecuteReader();
-            while(rows.Read())exists[rows.GetInt32(0)-1]=rows.GetInt32(1);
-        }
-        long bytes=0,files=0;
-        long? estimate=0;
-        int done=0;
-        foreach(var kind in kinds)
-        {
-            ct.ThrowIfCancellationRequested();
-            int i=kind-1;
-            counts[i]=await Count(kind,ct);
-            var dir=new DirectoryInfo(Path.Combine(root,Pilot.Categories[i].Folder));
-            long category=0;
-            if(dir.Exists)
-                foreach(var file in dir.EnumerateFiles("*",new EnumerationOptions{RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint}))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try{var n=file.Length;category+=((n+4095)/4096)*4096;bytes+=n;files++;}
-                    catch(FileNotFoundException){}
-                }
-            if(exists[i]==0||category==0)estimate=null;
-            else estimate+=category*Math.Max(0,counts[i]-exists[i])/exists[i];
-            progress.Report(100.0*++done/kinds.Length);
-        }
-        var report=new Estimate(counts,exists,files,bytes,Available(root),estimate,DateTimeOffset.UtcNow);
-        string path=Path.Combine(root,"preview.json");
-        await File.WriteAllTextAsync(path+".tmp",JsonSerializer.Serialize(report),ct);
-        File.Move(path+".tmp",path,true);
     }
 }

@@ -37,7 +37,7 @@ internal sealed class CardRefresh(ILibraryManager library, ILibraryMonitor monit
                     }
                     continue;
                 }
-                await Task.Delay(60,ct);
+                await Task.Delay(750,ct);
                 if(Plugin.Current.Configuration.AutoTmdb && await Sync.Artwork(tm,monitor,ct))continue;
                 using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -97,7 +97,7 @@ internal sealed partial class Sync
             });
         }
         var paths=new Dictionary<int,string>();
-        using(var cmd=job.Command("SELECT id,kind,folder FROM artwork JOIN titles USING(id) ORDER BY id DESC"))
+        using(var cmd=job.Command("SELECT id,kind,folder FROM artwork a JOIN titles t USING(id) ORDER BY a.id DESC"))
         using(var reader=cmd.ExecuteReader())
         {
             while(paths.Count<Math.Clamp(cfg.Workers,1,4)&&reader.Read())
@@ -115,7 +115,7 @@ internal sealed partial class Sync
             if(File.Exists(path))
             {
                 job.Exec("UPDATE titles SET tmdb=$0 WHERE id=$1",External(XElement.Load(path),"tmdb"),id);
-                if(Path.GetFileName(path)=="tvshow.nfo")monitor.ReportFileSystemChanged(Path.GetDirectoryName(path)!);
+
             }
             job.Exec("DELETE FROM artwork WHERE id=$0",id);
         }

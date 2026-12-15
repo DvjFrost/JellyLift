@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru"><head><title>Загрузки Lift</title></head><body>
+<div id="liftDownloads" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-select,emby-button">
+<div data-role="content"><div class="content-primary">
+<style>
+#liftDownloads .content-primary{max-width:850px;margin:auto}
+#liftDownloads .ldBox{padding:1.3em;background:rgba(128,150,172,.1);border-radius:14px;margin:1em 0}
+#liftDownloads .ldGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1em}
+#liftDownloads label{display:block;margin-bottom:.4em}
+#liftDownloads select{width:100%;text-overflow:ellipsis}
+#liftDownloads .ldRow{display:flex;align-items:center;gap:1em;flex-wrap:wrap}
+#liftDownloads .ldRow>div{flex:1;min-width:10em}
+#liftDownloads progress{width:100%;accent-color:#00a4dc}
+#liftDownloads small{opacity:.8;line-height:1.6}
+#liftDownloads #ldMessage{color:#ecaa52}
+#liftDownloads [hidden]{display:none!important}
+</style>
+<h2>Загрузки Lift</h2>
+<p>Сохранить фильм или серию в локальную библиотеку Jellyfin без перекодирования.</p>
+<form id="ldSearch" class="ldBox ldRow"><div><label for="ldQuery">Название или ID Lift</label>
+<input is="emby-input" id="ldQuery" required minlength="1" maxlength="150" placeholder="Например, Декстер"></div>
+<button type="submit" is="emby-button" class="raised">Найти</button></form>
+<div role="status" id="ldMessage"></div>
+<form id="ldPick" class="ldBox" hidden>
+<label for="ldTitle">Произведение</label><select is="emby-select" id="ldTitle"></select>
+<div class="ldGrid" style="margin-top:1em">
+<div id="ldEpisodeRow"><label for="ldEpisode">Серия</label><select is="emby-select" id="ldEpisode"></select></div>
+<div><label for="ldCodec">Кодек и контейнер</label><select is="emby-select" id="ldCodec"><option value="h264">H.264 · MP4</option><option value="vp9">VP9 · MKV</option><option value="av1">AV1 · MKV</option></select></div>
+<div><label for="ldHeight">Разрешение</label><select is="emby-select" id="ldHeight"></select></div>
+<div><label for="ldVoice">Озвучка</label><select is="emby-select" id="ldVoice"></select></div>
+</div>
+<p><label for="ldDest">Локальная библиотека</label><select is="emby-select" id="ldDest"></select></p>
+<small id="ldHint"></small>
+<p><button type="submit" id="ldAdd" is="emby-button" class="raised button-submit" disabled>Добавить в очередь</button></p>
+<small>Одна озвучка. Субтитры в файл не добавляются. Для сборки потребуется свободное место примерно на две копии видео. Существующие файлы сохраняются.</small>
+</form>
+<h3>Очередь загрузок</h3><div id="ldJobs"></div>
+</div></div>
+<script>
+(function(){
+const page=document.querySelector('#liftDownloads'), f=id=>page.querySelector('#ld'+id);
+const url=p=>ApiClient.getUrl('Lift/Downloads'+p),get=p=>ApiClient.getJSON(url(p));
+const msg=t=>f('Message').textContent=t;
+const fill=(id,list)=>{const el=f(id);el.textContent='';for(const [v,t] of list)el.appendChild(new Option(t,v));};
+let timer,titles=[],generation=0,request;
+function reset(){request=null;f('Add').disabled=true;fill('Height',[]);fill('Voice',[]);msg('');return ++generation;}
+async function choose(){
+ const g=reset(),t=titles[f('Title').selectedIndex];if(!t)return;
+ f('EpisodeRow').hidden=!t.Series;fill('Episode',[]);fill('Dest',[]);
+ try{
+  const libs=(await get('/Libraries')).filter(l=>l.Series===t.Series);
+  if(g!==generation)return;
+  fill('Dest',libs.map(l=>[l.Id,l.Name+' · '+l.Path]));
+  f('Hint').textContent=libs.length?'':('Добавьте в Jellyfin отдельную библиотеку '+(t.Series?'сериалов':'фильмов')+' вне папки Lift.');
+  if(t.Series){
+   const eps=await get('/Episodes?id='+t.Id);if(g!==generation)return;
+   fill('Episode',eps.map(v=>[v,v]));
+  }
+  await options();
+ }catch{if(g===generation)msg('Не удалось загрузить список библиотек или серий.');}
+}
+async function options(){
+ const g=reset(),t=titles[f('Title').selectedIndex];if(!t)return;
+ const parts=t.Series?/^S(\d+)E(\d+(?:-E\d+)?)$/.exec(f('Episode').value):['','0','0'];
+ if(!parts)return msg('Нет доступных серий.');
+ const season=Number(parts[1]),episode=parts[2].split('-E').map(Number).join('-'),codec=f('Codec').value;
+ msg('Проверяем доступные потоки…');
+ try{
+  const data=await get('/Options?id='+t.Id+'&season='+season+'&episode='+episode+'&codec='+codec);
+  if(g!==generation)return;
+  if(!data.Heights.length||!data.Audio.length)return msg('Для этого видео выберите другой кодек.');
+  fill('Height',data.Heights.map(h=>[h,h+'p']));
+  f('Height').value=data.Heights.find(h=>h<=720)??Math.min(...data.Heights);
+  fill('Voice',data.Audio.map((a,i)=>[i,data.Audio.indexOf(a)===data.Audio.lastIndexOf(a)?a:a+' · '+(i+1)]));
+  request={Id:t.Id,Season:season,Episode:episode,Codec:codec,AudioNames:data.Audio};
+  f('Add').disabled=!f('Dest').value;msg('');
+ }catch{if(g===generation)msg('Не удалось получить потоки. Попробуйте позже.');}
+}
+f('Search').onsubmit=async e=>{
+ e.preventDefault();const g=reset();f('Pick').hidden=true;
+ try{
+  const q=f('Query').value.trim();if(q.length<2&&!/^\d$/.test(q))return msg('Введите минимум две буквы или ID.');
+  const list=await get('/Search?q='+encodeURIComponent(/^\d+$/.test(q)?'[Lift-'+q+']':q));
+  if(g!==generation)return;titles=list;
+  if(!titles.length)return msg('Нет совпадений в каталоге Lift.');
+  fill('Title',titles.map(t=>[t.Id,t.Name]));f('Pick').hidden=false;await choose();
+ }catch{if(g===generation)msg('Не удалось выполнить поиск.');}
+};
+f('Title').onchange=choose;
+f('Codec').onchange=f('Episode').onchange=options;
+f('Pick').onsubmit=async e=>{
+ e.preventDefault();if(!request||f('Add').disabled)return;
+ const g=generation;f('Add').disabled=true;
+ try{
+  const {AudioNames,...selection}=request;
+  const data={...selection,Height:Number(f('Height').value),Audio:Number(f('Voice').value),Voice:AudioNames[Number(f('Voice').value)],Destination:f('Dest').value};
+  await ApiClient.ajax({type:'POST',url:url(''),contentType:'application/json',data:JSON.stringify(data)});
+  if(g===generation)msg('Добавлено в очередь.');await jobs();
+ }catch{msg('Проверьте библиотеку и очередь на наличие повторов.');}
+ finally{if(g===generation)f('Add').disabled=false;}
+};
+async function jobs(){
+ try{
+  const list=await get(''),box=f('Jobs');box.textContent=list.length?'':'Очередь пуста';
+  for(const j of list){
+   const row=document.createElement('div'),info=document.createElement('div'),detail=document.createElement('small');
+   row.className='ldBox ldRow';info.textContent=j.Name;
+   detail.textContent=[j.Codec.toUpperCase(),j.Height+'p',j.Voice,j.State,j.Percent+'%'].join(' · ');
+   info.append(document.createElement('br'),detail);row.append(info);
+   if(j.CanCancel){
+    const bar=document.createElement('progress');bar.max=100;bar.value=j.Percent;info.append(bar);
+    const b=document.createElement('button');b.className='raised emby-button';b.textContent='Отменить';
+    b.onclick=async()=>{try{await ApiClient.ajax({type:'DELETE',url:url('/'+j.Id)});await jobs();}catch{msg('Не удалось отменить загрузку.');}};
+    row.append(b);
+   }
+   box.append(row);
+  }
+ }catch{msg('Для загрузки требуется доступ администратора.');}
+}
+page.addEventListener('pageshow',()=>{clearInterval(timer);jobs();timer=setInterval(jobs,10000);});
+page.addEventListener('pagehide',()=>{clearInterval(timer);generation++;});
+})();
+</script></div></body></html>

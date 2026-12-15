@@ -10,24 +10,6 @@ namespace Lift;
 [ApiController,Authorize(Policy="RequiresElevation"),Route("Lift/Admin")]
 public sealed class LiftAdminController:ControllerBase
 {
-    private static readonly object DiskLock=new();
-    private static (string Root,DateTimeOffset At,Task<long> Work)? disk;
-    private static long? Size(string root)
-    {
-        lock(DiskLock)
-        {
-            if(disk is not {} old||old.Root!=root||old.Work.IsCompleted&&old.At<DateTimeOffset.UtcNow.AddMinutes(-10))
-                disk=(root,DateTimeOffset.UtcNow,Task.Run(()=>{
-                    long sum=0;
-                    foreach(var file in new DirectoryInfo(root).EnumerateFiles("*",new EnumerationOptions{
-                        RecurseSubdirectories=true,IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint}))
-                        try{sum+=file.Length;}catch(IOException){}
-                    return sum;
-                }));
-            var work=disk.Value.Work;
-            return work.IsCompletedSuccessfully?work.Result:null;
-        }
-    }
     internal static Dictionary<int,string> Results(string root)
     {
         var latest=new Dictionary<int,string>();
@@ -85,15 +67,8 @@ public sealed class LiftAdminController:ControllerBase
             cmd.CommandText="SELECT count(*) FROM pending";
             pending=(long)cmd.ExecuteScalar()!;
         }
-        var previewFile=Path.Combine(root,"preview.json");
-        PreviewImport.Estimate? preview=null;
-        if(System.IO.File.Exists(previewFile))
-        {
-            try{preview=System.Text.Json.JsonSerializer.Deserialize<PreviewImport.Estimate>(System.IO.File.ReadAllText(previewFile));}
-            catch(System.Text.Json.JsonException){}
-        }
-        return Ok(new {Preview=preview,ServerNow=DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture),Issues=issues,Counts=counts,Matched=matched,Queued=queued,Pending=pending,Errors=errors,
-            Missing=missing,Numbering=numbering,Bytes=Directory.Exists(root)?Size(root):0});
+        return Ok(new {ServerNow=DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture),Issues=issues,Counts=counts,Matched=matched,Queued=queued,Pending=pending,Errors=errors,
+            Missing=missing,Numbering=numbering});
     }
 }
 
@@ -126,44 +101,5 @@ internal sealed partial class Sync
                     job.Exec("INSERT OR IGNORE INTO artwork SELECT id FROM titles WHERE id=$0",id);
             }
         });
-    }
-}
-
-internal sealed partial class Sync
-{
-    internal static async Task AllMetadata(Enrich tm,ILibraryMonitor monitor,IProgress<double> progress,CancellationToken ct)
-    {
-        var config=Plugin.Current.Configuration;
-        var paths=new List<(int Id,string File)>();
-        using(var guard=await Enter(ct))
-        using(var job=new Sync(config,monitor))
-        using(var cmd=job.Command("SELECT id,kind,folder FROM titles ORDER BY id"))
-        using(var reader=cmd.ExecuteReader())
-        {
-            while(reader.Read())
-            {
-                var k=reader.GetInt32(1);
-                if(!job.enabled.Contains(k))continue;
-                var cat=Pilot.Categories[k-1];
-                paths.Add((reader.GetInt32(0),Path.Combine(job.root,cat.Folder,reader.GetString(2),cat.Series?"tvshow.nfo":"movie.nfo")));
-            }
-        }
-        int done=0;
-        foreach(var batch in paths.Chunk(Math.Clamp(config.Workers,1,4)))
-        {
-            using var guard=await Enter(ct);
-            if(config.Root!=Plugin.Current.Configuration.Root)throw new InvalidOperationException("Lift root changed");
-            using var job=new Sync(config,monitor);
-            await tm.Process(batch.Select(x=>x.File).ToArray(),new Progress<double>(),ct);
-            foreach(var (id,path) in batch)
-            {
-                if(!File.Exists(path))continue;
-                job.Exec("UPDATE titles SET tmdb=$0 WHERE id=$1",External(XElement.Load(path),"tmdb"),id);
-                job.Exec("DELETE FROM artwork WHERE id=$0",id);
-                if(Path.GetFileName(path)=="tvshow.nfo")monitor.ReportFileSystemChanged(Path.GetDirectoryName(path)!);
-            }
-            done+=batch.Length;
-            progress.Report(100.0*done/paths.Count);
-        }
     }
 }

@@ -31,8 +31,7 @@ internal sealed class ResumeLift(ITaskManager scheduler,ILogger<ResumeLift> log)
             if(full)scheduler.QueueScheduledTask<FullImport>();
             cmd.CommandText="SELECT value FROM state WHERE key='incomplete'";
             var mode=cmd.ExecuteScalar()?.ToString();
-            if(mode=="pilot")scheduler.QueueScheduledTask<Pilot>();
-            else if(mode=="daily")scheduler.QueueScheduledTask<Daily>();
+            if(!full && mode is "daily" or "pilot")scheduler.QueueScheduledTask<Daily>();
             else if(mode==null&&!full)
             {
                 cmd.CommandText="SELECT EXISTS(SELECT 1 FROM pending) OR EXISTS(SELECT 1 FROM notify)";
@@ -210,28 +209,22 @@ internal sealed partial class Sync : IDisposable
         var tasks=Pending();
         if(pageIds!=null)tasks.RemoveAll(t=>!pageIds.Contains(t.Id));
         int done=0;
-        foreach(var window in tasks.Chunk(50).Chunk(Math.Clamp(config.Workers,1,4)))
+        foreach(var group in tasks.Chunk(50))
         {
-            var results=await Task.WhenAll(window.Select(async group=>{
-                var ids=group.Select(t=>t.Id.ToString()).ToArray();
-                var rows=(await Pilot.Read("info/batch",ids,ct))["items"]!.AsArray().ToDictionary(x=>x!["id"]!.GetValue<int>(),x=>x!);
-                return (group,rows);
-            }));
-            foreach(var (group,rows) in results)
+            var ids=group.Select(t=>t.Id.ToString()).ToArray();
+            var rows=(await Pilot.Read("info/batch",ids,ct))["items"]!.AsArray().ToDictionary(x=>x!["id"]!.GetValue<int>(),x=>x!);
+            batches++;
+            foreach(var (id,kind) in group)
             {
-                batches++;
-                foreach(var (id,kind) in group)
+                ct.ThrowIfCancellationRequested();
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var data=rows.GetValueOrDefault(id)??await Pilot.Read("info/"+id,null,ct);
-                        if(data["id"]!.GetValue<int>()!=id||data["type"]!.GetValue<int>()!=kind)throw new InvalidDataException("Unexpected ID or category");
-                        SaveTitle(data,id,kind,ct);
-                    }
-                    catch(Exception e)when(e is not OperationCanceledException){errors.Add($"{id}: {e.GetType().Name}");}
-                    progress.Report(10+89.0*++done/tasks.Count);
+                    var data=rows.GetValueOrDefault(id)??await Pilot.Read("info/"+id,null,ct);
+                    if(data["id"]!.GetValue<int>()!=id||data["type"]!.GetValue<int>()!=kind)throw new InvalidDataException("Unexpected ID or category");
+                    SaveTitle(data,id,kind,ct);
                 }
+                catch(Exception e)when(e is not OperationCanceledException){errors.Add($"{id}: {e.GetType().Name}");}
+                progress.Report(10+89.0*++done/tasks.Count);
             }
         }
     }

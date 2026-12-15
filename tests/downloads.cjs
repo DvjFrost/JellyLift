@@ -1,0 +1,34 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
+const script=fs.readFileSync('downloads.html','utf8').split('<script>')[1].split('</script>')[0];
+const elements=new Map();
+const node=()=>({children:[],appendChild(v){if(!this.children.length)this.value=v.value;this.children.push(v)},
+ set textContent(s){this.children=[];this.value=''},selectedIndex:0,addEventListener(){}});
+const get=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id)};
+let request;
+const ApiClient={
+ getUrl:x=>x,ajax:async r=>{request=JSON.parse(r.data)},
+ getJSON:async url=>{
+  if(url.includes('Search'))return [{Id:400,Name:'Dexter',Series:true}];
+  if(url.includes('Libraries'))return [{Series:false,Id:'movie'},{Series:true,Id:'tv'}];
+  if(url.includes('Episodes'))return ['S01E02-E03'];
+  if(url.includes('Options')){
+   assert.match(url,/season=1&episode=2-3&codec=h264/);
+   return {Heights:[1080,720,360],Audio:['Fox','Fox']};
+  }
+  return [];
+ }
+};
+vm.runInNewContext(script,{document:{querySelector:()=>({querySelector:s=>get(s.slice(3)),addEventListener(){}})},
+ ApiClient,Option:class{constructor(text,value){this.text=text;this.value=value}}});
+(async()=>{
+ get('Query').value='Dexter';get('Codec').value='h264';
+ const event={preventDefault(){}};
+ await get('Search').onsubmit(event);
+ assert.equal(get('Add').disabled,false);
+ assert.equal(get('Dest').value,'tv');
+ assert.equal(get('Height').value,720);
+ get('Voice').value='1';
+ await get('Pick').onsubmit(event);
+ assert.deepEqual(request,{Id:400,Season:1,Episode:'2-3',Codec:'h264',Height:720,Audio:1,Voice:'Fox',Destination:'tv'});
+ console.log('PASS downloads search, library filtering, episode range, voice index and default quality');
+})().catch(e=>{console.error(e);process.exitCode=1});

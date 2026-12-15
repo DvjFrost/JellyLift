@@ -8,13 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Lift;
 
-public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.ILibraryManager library, MediaBrowser.Controller.Library.ILibraryMonitor monitor,IProviderManager providers,MediaBrowser.Model.IO.IFileSystem fileSystem) : IScheduledTask
+public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.ILibraryManager library, IProviderManager providers,MediaBrowser.Model.IO.IFileSystem fileSystem)
 {
-    public string Key => "LiftEnrich";
-    public string Name => "Lift · TMDB для библиотеки";
-    public string Category => "Lift";
-    public string Description => "Заполнить пропуски в NFO и оформить карточки и сезоны. После завершения запустите сканирование.";
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => [];
     private readonly TmdbClientManager tm = new();
     private record Match(int Id,string? Plot,string? Poster,string? Back,double Rating);
     private static void Fill(XElement x,string key,string? field)
@@ -22,7 +17,7 @@ public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.
         if(string.IsNullOrWhiteSpace((string?)x.Element(key)) && !string.IsNullOrWhiteSpace(field))
             x.SetElementValue(key,field);
     }
-    private static void Save(string path,XElement xml)
+    private void Save(string path,XElement xml)
     {
         if(File.Exists(path)&&XNode.DeepEquals(XElement.Load(path),xml))return;
         var tmp=path+".lift-tmp";
@@ -32,8 +27,19 @@ public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.
             try{File.Move(tmp,path,true);break;}
             catch(Exception e) when(i<4 && e is UnauthorizedAccessException or IOException){Thread.Sleep(75);}
         }
+        if(Path.GetFileName(path)=="season.nfo") Refresh(Path.GetDirectoryName(path)!,true);
+        else if(Path.GetFileName(path).StartsWith("S") && path.EndsWith(".nfo")) Refresh(Path.ChangeExtension(path,".strm"),false);
     }
 
+    private void Refresh(string path,bool folder)
+    {
+        var item=library.FindByPath(path,folder);
+        if(item==null)return;
+        var options=new MetadataRefreshOptions(new DirectoryService(fileSystem)){
+            MetadataRefreshMode=MetadataRefreshMode.Default,ImageRefreshMode=MetadataRefreshMode.Default,
+            ReplaceAllImages=false,ReplaceAllMetadata=false,EnableRemoteContentProbe=false};
+        providers.QueueRefresh(item.Id,options,RefreshPriority.Low);
+    }
     private async Task<Match?> Find(XElement x,bool show,CancellationToken ct)
     {
         if(!int.TryParse((string?)x.Element("year"),out int year)||year<1880)return null;
@@ -252,10 +258,6 @@ public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.
         return notes.Count==0;
     }
 
-    public async Task ExecuteAsync(IProgress<double> progress,CancellationToken ct)
-    {
-        await Sync.AllMetadata(this,monitor,progress,ct);
-    }
     internal async Task Process(string[] paths,IProgress<double> progress,CancellationToken ct,bool incremental=false)
     {
         var root=Path.Combine(Plugin.Current.Configuration.Root,"Pilot");
@@ -286,14 +288,7 @@ public sealed class Enrich(ILogger<Enrich> log, MediaBrowser.Controller.Library.
                 bool failedImage=false;
                 try{await Details(dir,doc,show,hit.Id,token);}catch(Exception ex)when(!token.IsCancellationRequested&&ex is HttpRequestException or InvalidDataException){failedImage=true;}
                 Save(file,doc);
-                var item=library.FindByPath(show?dir:Path.Combine(dir,"movie.strm"),show);
-                if(item!=null)
-                {
-                    var options=new MetadataRefreshOptions(new DirectoryService(fileSystem)){
-                        MetadataRefreshMode=MetadataRefreshMode.Default,ImageRefreshMode=MetadataRefreshMode.Default,
-                        ReplaceAllImages=false,ReplaceAllMetadata=false,EnableRemoteContentProbe=false};
-                    providers.QueueRefresh(item.Id,options,RefreshPriority.Low);
-                }
+                Refresh(show?dir:Path.Combine(dir,"movie.strm"),show);
                 status=show&&!await Seasons(dir,hit.Id,lift,token)?"numbering":failedImage?"error":"matched";
             }
             catch(Exception ex)when(!token.IsCancellationRequested)

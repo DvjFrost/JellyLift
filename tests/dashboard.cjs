@@ -21,8 +21,8 @@ vm.runInNewContext(script,{ApiClient,Dashboard:{processPluginConfigurationUpdate
  assert.equal(get('#ltTime').value,'04:00');
  assert.match(get('#ltSchedule').textContent,/01\.01\.2027/);
  assert.equal(get('#ltBar').value,98);
- assert.equal(get('#count_series').textContent.replace(/\s/g,''),'1800/16564');
- assert.match(get('#ltPreview').textContent.replace(/\s/g,''),/92322/);
+ assert.equal(get('#count_series').textContent.replace(/\s/g,''),'1800');
+ assert.ok(!script.includes('LiftPilot')&&!script.includes('LiftLoadTest'));
  assert.equal(get('#ltIssues').children.length,1);
  await get('#rowLiftDaily').children[2].onclick();
  assert.equal(sent.url,'ScheduledTasks/Running/daily');
