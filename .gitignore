@@ -1,0 +1,33 @@
+# Local server, credentials, SDK and media
+.lab/
+.codex-attachments/
+.codex/
+.env
+.env.*
+*.sqlite*
+*.db*
+*.strm
+*.nfo
+*.vtt
+*.m3u8
+*.log
+*.csv
+*.tsv
+*.jsonl
+*.zip
+Lift-settings.html
+Lift-pilot.md
+Start-Lab.ps1
+catalog.mjs
+summarize.mjs
+
+# Build output and editor state
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.dll
+*.exe
+*.pdb
