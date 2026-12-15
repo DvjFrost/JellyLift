@@ -103,6 +103,8 @@ public sealed class DownloadsController(ILibraryManager library,DownloadQueue qu
         try{return queue.Add(request,title.Name)?Accepted():Conflict();}
         catch(InvalidDataException){return BadRequest();}
     }
+    [HttpDelete("history/{id:guid}")]
+    public IActionResult Remove(Guid id)=>queue.RemoveHistory(id)?Ok():Conflict();
     [HttpDelete("{id:guid}")]
     public IActionResult Cancel(Guid id)=>queue.Cancel(id)?Ok():NotFound();
 }

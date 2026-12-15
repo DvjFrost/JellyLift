@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Lift;
 
-public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monitor, IMediaEncoder encoder,
+public sealed class DownloadQueue(ILibraryManager library, LiftLibraries libraries, IMediaEncoder encoder,
     ILogger<DownloadQueue> log):BackgroundService
 {
     private sealed record Job(Guid Id,DownloadRequest Request,string Name)
@@ -45,6 +45,18 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
             return true;
         }
     }
+    public bool RemoveHistory(Guid id)
+    {
+        lock(jobs)
+        {
+            var i=jobs.FindIndex(j=>j.Id==id);
+            if(i<0||jobs[i].State is "Ожидает" or "Загрузка")return false;
+            var row=jobs[i];
+            jobs.RemoveAt(i);
+            try{Save();}catch{jobs.Insert(i,row);throw;}
+            return true;
+        }
+    }
     public bool Cancel(Guid id)
     {
         lock(jobs)
@@ -69,6 +81,27 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
                 foreach(var j in jobs.Where(j=>j.State=="Загрузка"))j.State="Ожидает";
                 file=path;
             }
+            Job[] completed;
+            lock(jobs)completed=jobs.Where(j=>j.State=="Готово").ToArray();
+            if(completed.Length>0)
+            {
+                await Task.Delay(12000,ct);
+                foreach(var job in completed)
+                {
+                    try
+                    {
+                        var r=job.Request;
+                        var title=DownloadCatalog.Find(null,r.Id).SingleOrDefault();
+                        if(title==null)continue;
+                        var dest=DownloadLibraries.Resolve(library.GetVirtualFolders(),root,r.Destination,title.Series);
+                        if(dest==null)continue;
+                        var prefix=Path.Combine(dest,title.Name);
+                        var output=(title.Series?Path.Combine(prefix,$"Season {r.Season:00}",DownloadCatalog.Stem(r.Season,r.Episode)):Path.Combine(prefix,title.Name))+(r.Codec=="h264"?".mp4":".mkv");
+                        if(File.Exists(output)&&library.FindByPath(output,false)==null)await Index(job,title,dest,output,ct);
+                    }
+                    catch(Exception e)when(!ct.IsCancellationRequested){log.LogWarning("Lift local recovery {Reason}",e.GetType().Name);}
+                }
+            }
             while(!ct.IsCancellationRequested)
             {
                 Job? job;
@@ -86,10 +119,12 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
                 {
                     state=ex switch{
                         InvalidDataException=>"Поток или библиотека недоступны",
-                        HttpRequestException or TaskCanceledException=>"Ошибка сети",
+                        HttpRequestException {StatusCode: {} status}=>$"Ошибка сети · HTTP {(int)status}",
+                        HttpRequestException or OperationCanceledException or HttpIOException=>"Ошибка сети",
                         IOException or UnauthorizedAccessException=>"Ошибка записи или файл уже существует",
                         _=>"Ошибка сборки видео"};
-                    log.LogWarning("Lift download {Job} failed ({Reason})",job.Id,ex.GetType().Name);
+                    if(ex is HttpRequestException {StatusCode: System.Net.HttpStatusCode.TooManyRequests}) retryAt=DateTimeOffset.UtcNow.AddMinutes(1);
+                    log.LogWarning("Lift download {Job} failed at {Percent}% ({Reason}, HTTP {Status})",job.Id,job.Percent,ex.GetType().Name,(int?)(ex as HttpRequestException)?.StatusCode);
                 }
                 lock(jobs){if(job.State!="Отменено")job.State=state;active=null;current=null;Save();}
             }
@@ -100,6 +135,29 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
             lock(jobs)file="";
             log.LogError("Lift queue stopped ({Reason})",ex.GetType().Name);
         }
+    }
+    private async Task Index(Job job,LocalTitle title,string root,string output,CancellationToken ct)
+    {
+        try
+        {
+            var folder=Path.GetDirectoryName(output)!;
+            var top=title.Series?Path.GetDirectoryName(folder)!:folder;
+            void Copy(string src,string dst)
+            {
+                if(File.Exists(src)&&!File.Exists(dst))File.Copy(src,dst);
+            }
+            foreach(var name in new[]{title.Series?"tvshow.nfo":"movie.nfo","poster.jpg","fanart.jpg"})
+                Copy(Path.Combine(title.Directory,name),Path.Combine(top,name));
+            if(title.Series)
+            {
+                var src=Path.Combine(title.Directory,Path.GetFileName(folder));
+                foreach(var name in new[]{"season.nfo","poster.jpg",Path.GetFileNameWithoutExtension(output)+".nfo"})
+                    Copy(Path.Combine(src,name),Path.Combine(folder,name));
+            }
+        }
+        catch(Exception e){log.LogWarning("Lift local metadata {Reason}",e.GetType().Name);}
+        try{await libraries.IndexLocal(root,output,ct);}
+        catch(Exception e){log.LogWarning("Lift local index {Id}: {Reason}",job.Id,e.Message);}
     }
     private static string Child(string parent,string name)
     {
@@ -145,22 +203,15 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
             foreach(var url in urls)
             {
                 await Task.Delay(500,ct);
-                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromMinutes(2));
-                using var response=await Source.Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
-                if((int)response.StatusCode is 429 or >=500)
-                {
-                    var retry=response.Headers.RetryAfter;
-                    var delay=retry?.Delta??(retry?.Date-DateTimeOffset.UtcNow)??TimeSpan.Zero;
-                    retryAt=DateTimeOffset.UtcNow+(delay>TimeSpan.FromMinutes(1)?delay:TimeSpan.FromMinutes(1));
-                }
-                response.EnsureSuccessStatusCode();
                 var free=PreviewImport.Available(work);
                 if(free.HasValue && free.Value<writer.Position+(path==audioPath?new FileInfo(videoPath).Length:0)+1024L*1024*1024)
                     throw new IOException("Insufficient free space");
-                var before=writer.Position;
-                await response.Content.CopyToAsync(writer,timeout.Token);
-                if(writer.Position==before)throw new InvalidDataException();
+                await SegmentReader.Read(Source.Http,url,writer,ct,(attempt,reason,delay)=>
+                {
+                    retryAt=DateTimeOffset.UtcNow+delay;
+                    log.LogWarning("Lift {Job} segment {Segment} retry {Attempt} after {Seconds}s ({Reason})",
+                        job.Id,done+1,attempt,delay.TotalSeconds,reason);
+                });
                 job.Percent=++done*95/(v.Length+a.Length);
             }
         }
@@ -185,8 +236,7 @@ public sealed class DownloadQueue(ILibraryManager library, ILibraryMonitor monit
                 job.Percent=100;
                 job.State="Готово";
             }
-            try{monitor.ReportFileSystemChanged(output);}
-            catch(Exception){log.LogWarning("Lift download saved, refresh library manually");}
+            await Index(job,t,root,output,ct);
         }
         finally
         {

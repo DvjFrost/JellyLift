@@ -36,6 +36,8 @@ public sealed class Registration : IPluginServiceRegistrator
         services.AddHostedService<ResumeLift>();
         services.AddTransient<Enrich>();
         services.AddHostedService<CardRefresh>();
+        services.AddSingleton<LiftLibraries>();
+        services.AddHostedService(sp=>sp.GetRequiredService<LiftLibraries>());
         services.AddSingleton<DownloadQueue>();
         services.AddHostedService(sp=>sp.GetRequiredService<DownloadQueue>());
         services.Configure<MvcOptions>(options => { options.Filters.Add(new VoiceFilter());options.Filters.Add(new TrackLabels()); });

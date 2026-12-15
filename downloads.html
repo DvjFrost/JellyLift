@@ -9,6 +9,11 @@
 #liftDownloads label{display:block;margin-bottom:.4em}
 #liftDownloads select{width:100%;text-overflow:ellipsis}
 #liftDownloads .ldRow{display:flex;align-items:center;gap:1em;flex-wrap:wrap}
+#liftDownloads #ldSearch{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.8em}
+#liftDownloads #ldSearch>div{min-width:0}
+#liftDownloads #ldSearch input,#liftDownloads #ldSearch button{box-sizing:border-box;margin:0;height:2.8rem}
+#liftDownloads #ldSearch input{width:100%}
+#liftDownloads #ldSearch button{display:flex;align-items:center;justify-content:center;padding:0 1em}
 #liftDownloads .ldRow>div{flex:1;min-width:10em}
 #liftDownloads progress{width:100%;accent-color:#00a4dc}
 #liftDownloads small{opacity:.8;line-height:1.6}
@@ -112,6 +117,10 @@ async function jobs(){
     const b=document.createElement('button');b.className='raised emby-button';b.textContent='Отменить';
     b.onclick=async()=>{try{await ApiClient.ajax({type:'DELETE',url:url('/'+j.Id)});await jobs();}catch{msg('Не удалось отменить загрузку.');}};
     row.append(b);
+   }else{
+    const remove=document.createElement("button");remove.className="raised emby-button";remove.textContent="Убрать из списка";
+    remove.onclick=async()=>{remove.disabled=true;try{await ApiClient.ajax({type:"DELETE",url:url("/history/"+j.Id)});await jobs();}catch{remove.disabled=false;msg("Не удалось убрать запись.");}};
+    row.append(remove);
    }
    box.append(row);
   }
