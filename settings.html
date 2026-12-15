@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru"><head><title>Lift</title></head><body>
+<div id="liftPage" data-role="page" class="page type-interior pluginConfigurationPage">
+<div data-role="content"><div class="content-primary"><form id="liftForm">
+<style>
+#liftPage .content-primary{max-width:960px;margin:auto}
+#liftPage .liftGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.65rem}
+#liftPage .liftGrid div,#liftPage .liftPanel{background:rgba(128,150,172,.11);padding:1rem;border-radius:12px}
+#liftPage .liftGrid b{display:block;font-size:1.45rem;margin-top:.4rem}
+#liftPage .liftPanel{margin:1em 0}
+#liftPage .liftRow{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap;padding:.4em 0}
+#liftPage .liftRow button{margin:0}
+#liftPage .liftRow span{flex:1;min-width:9em}
+#liftPage progress{width:100%;accent-color:#00a4dc}
+#liftPage .liftSmall{font-size:.92em;opacity:.87;line-height:1.5}
+#liftPage #categories{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+#liftPage #categories p{margin:.45em 0}
+#liftPage #liftMessage{color:#ecaa52}
+</style>
+<h2>Lift · Медиатека</h2>
+<div class="liftGrid">
+<div>Произведений<b id="ltTotal">…</b></div>
+<div>С ID TMDB<b id="ltMatched">…</b></div>
+<div>Очередь TMDB<b id="ltQueue">…</b></div>
+<div>Файлы Lift<b id="ltSize">…</b></div>
+</div>
+<div class="liftPanel">
+<div class="liftRow"><strong>Обработка TMDB</strong><span id="ltPercent" style="text-align:right"></span></div>
+<progress id="ltBar" max="100" value="0"></progress>
+<p id="ltErrors" class="liftSmall"></p>
+<details id="ltDetails" hidden><summary>Ошибки и расхождения · до 30 карточек</summary><ul id="ltIssues" class="liftSmall"></ul></details>
+<div id="ltPreview" class="liftSmall"></div>
+<div id="ltTasks"></div>
+<p class="liftSmall">Повторная обработка добавляет в очередь ошибки TMDB, пропущенные карточки и расхождения серий. Для обработки очереди включите фоновое дополнение. Размер файлов обновляется раз в 10 минут.</p>
+</div>
+<h2>Расписание Lift</h2>
+<div class="liftPanel">
+<div id="ltSchedule" class="liftSmall"></div>
+<div class="liftRow"><label for="ltTime">Ежедневно по времени сервера</label><input id="ltTime" type="time" is="emby-input" style="width:auto"><button class="raised" is="emby-button" type="button" id="ltApply">Изменить время</button></div>
+</div>
+<div role="status" id="liftMessage"></div>
+<h2>Lift · Воспроизведение</h2>
+<p>Общие настройки действуют по умолчанию. Авто проверяет H.264, VP9 и AV1 по очереди. При ручном выборе недоступный кодек не заменяется.</p>
+<div class="selectContainer"><label for="Codec">Кодек</label><select is="emby-select" id="Codec"><option value="h264">H.264 · HLS</option><option value="auto">Авто</option><option value="vp9">VP9 · DASH</option><option value="av1">AV1 · DASH</option></select></div>
+<div class="selectContainer"><label for="Height">Максимальное разрешение</label><select is="emby-select" id="Height"><option value="480">480p</option><option value="720">720p</option><option value="1080">1080p</option><option value="2160">2160p</option></select></div>
+<div class="liftPanel">
+<strong>Разрешение по устройствам</strong>
+<p class="liftSmall">Для прямого воспроизведения H.264 в Chrome и Android. Для DASH и обработки через FFmpeg действует общий предел. Новое устройство появится после входа в Jellyfin.</p>
+<div id="ltDevices"></div>
+</div>
+<h2>Озвучка</h2>
+<label for="VoicePriorities">Студии в порядке предпочтения, через запятую</label>
+<input is="emby-input" id="VoicePriorities" maxlength="600" placeholder="Например, HDRezka, LostFilm, дубляж">
+<p><label><input type="checkbox" id="RememberVoice"> Запоминать выбранную озвучку сериала для каждого пользователя</label></p>
+<p class="liftSmall">Ручной выбор важнее сохранённого. Если выбранной студии нет, используется список предпочтений или стандартная дорожка Jellyfin. Для запоминания плеер должен сообщать номер воспроизводимой дорожки.</p>
+<div class="inputContainer"><label for="Root">Корневая папка Lift</label><input is="emby-input" required id="Root"></div>
+<div class="inputContainer"><label for="Port">Внутренний HTTP-порт Jellyfin</label><input is="emby-input" id="Port" type="number" min="1" max="65535" required></div>
+<label><input type="checkbox" is="emby-checkbox" id="Subtitles"> Загружать доступные субтитры при открытии карточки</label>
+<h2>Категории импорта</h2>
+<p>Пробный импорт загружает до 1 000 произведений за запуск. Отключение категории не удаляет ранее созданные файлы.</p>
+<div id="categories"></div>
+<h2>Полный импорт</h2>
+<p>Оценка учитывает сохранённые категории и локальные файлы. Кэш и база Jellyfin в расчёт не входят.</p>
+<p><label><input type="checkbox" id="AllowFull"> Разрешить задачу «Lift · Полный импорт»</label></p>
+<p>Сохраните настройки и запустите задачу вручную в планировщике Jellyfin. Прерванный импорт возобновляется после перезапуска сервера, пока опция включена.</p>
+<label for="Workers">Параллельных пакетов Lift или запросов TMDB</label>
+<select id="Workers" is="emby-select"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+<p><label><input type="checkbox" id="AutoTmdb"> Дополнять новые и изменённые карточки через TMDB в фоне</label></p>
+
+<h2>Ежедневные изменения</h2>
+<p>Задача «Lift · Ежедневные изменения» проверяет ленту по выбранным категориям по расписанию выше. Расписание можно изменить в планировщике Jellyfin.</p>
+<label><input type="checkbox" is="emby-checkbox" id="IncludeNewTitles"> Добавлять из ленты новые произведения сверх тестовой выборки</label>
+<p>При выключенной опции добавляются только новые серии и изменения уже импортированных произведений. Существующие файлы не удаляются. Задача продолжает сохранённую очередь при следующем запуске.</p>
+<h2>Карточки и сезоны</h2>
+<p>Для уже импортированной библиотеки запустите «Lift · TMDB для библиотеки» в планировщике. Затем запустите сканирование медиатеки Jellyfin. Задача сохраняет заполненные поля Lift и пропускает неоднозначные совпадения.</p>
+<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+<button is="emby-button" type="submit" class="raised button-submit block">Сохранить</button>
+</form></div></div>
+<script>
+(function(){
+const id='e3f58d9c-274a-4c32-9802-3d2c6c244672', page=document.querySelector('#liftPage');
+const field=k=>page.querySelector('#'+k), keys=['Codec','Height','Root','Port','Workers'];
+const categories={films:'Фильмы',series:'Сериалы',cartoons:'Мультфильмы',cartoon_series:'Мультсериалы',anime_films:'Аниме-фильмы',anime_series:'Аниме-сериалы',tvshows:'ТВ-шоу'};
+field('categories').innerHTML=Object.entries(categories).map(([k,v])=>'<p><label><input type="checkbox" id="cat_'+k+'"> '+v+' · <b id="count_'+k+'"></b></label></p>').join('');
+const profiles=new Map();
+async function devices(c){
+ const panel=field('ltDevices');panel.textContent='Загрузка…';profiles.clear();
+ try{
+  const data=await get('Devices');
+  panel.textContent='';
+  for(const d of data.Items||[]){
+   if(!d.Id||d.AppName==='LiftLab'||profiles.has(d.Id))continue;
+   const row=document.createElement('div'),name=document.createElement('label'),select=document.createElement('select');
+   row.className='liftRow';select.id='deviceLimit'+profiles.size;select.className='emby-select';select.style='width:auto';
+   name.htmlFor=select.id;name.textContent=[d.CustomName||d.Name,d.AppName].filter(Boolean).join(' · ');
+   for(const h of [0,480,720,1080,2160]){
+    const option=document.createElement('option');option.value=String(h);option.textContent=h?h+'p':'Общий лимит';select.appendChild(option);
+   }
+   select.value=String((c.DeviceLimits||[]).find(p=>p.DeviceId===d.Id)?.Height||0);
+   profiles.set(d.Id,select);row.append(name,select);panel.appendChild(row);
+  }
+  if(!profiles.size)panel.textContent='Пока нет зарегистрированных устройств.';
+ }catch{panel.textContent='Не удалось загрузить список устройств. Сохранённые лимиты останутся без изменений.';}
+}
+let timer,busy=false,daily,editing=false;
+const fmt=n=>Number(n).toLocaleString('ru-RU');
+const message=s=>field('liftMessage').textContent=s;
+const get=path=>ApiClient.getJSON(ApiClient.getUrl(path));
+const send=(path,type,data)=>ApiClient.ajax({type,url:ApiClient.getUrl(path),...(data?{data:JSON.stringify(data),contentType:'application/json'}:{})});
+const jobNames={LiftPreview:'Оценить полный импорт',LiftDaily:'Проверить изменения',LiftRetry:'Повторить пропуски TMDB',LiftFull:'Полный импорт',LiftPilot:'Пробный импорт',LiftLoadTest:'Расширить до 10 000',LiftEnrich:'Обновить все карточки TMDB'};
+const states={Completed:'готово',Cancelled:'остановлено',Failed:'ошибка',Aborted:'прервано'};
+function jobs(tasks,now){
+ daily=tasks.find(t=>t.Key==='LiftDaily');
+ const holder=field('ltTasks');
+ for(const [key,name] of Object.entries(jobNames)){
+  const t=tasks.find(x=>x.Key===key);
+  if(!t)continue;
+  let row=field('row'+key);
+  if(!row){
+   row=document.createElement('div');row.className='liftRow';row.id='row'+key;
+   const title=document.createElement('span'),label=document.createElement('small'),button=document.createElement('button');
+   title.textContent=name;button.type='button';button.setAttribute('is','emby-button');button.className='raised emby-button';
+   row.append(title,label,button);holder.appendChild(row);
+  }
+  const [,label,button]=row.children,running=t.State==='Running';
+  label.textContent=running?Math.floor(t.CurrentProgressPercentage||0)+'%':states[t.LastExecutionResult?.Status]||'';
+  button.disabled=!['Idle','Running'].includes(t.State)||(!running&&key==='LiftFull'&&!field('AllowFull').checked);
+  button.textContent=running?'Остановить':'Запустить';
+  button.onclick=async()=>{
+   if(!running&&['LiftFull','LiftPilot','LiftEnrich','LiftLoadTest'].includes(key)&&!window.confirm(name+'? Задача использует сохранённые настройки и может занять много времени.'))return;
+   button.disabled=true;
+   try{await send('ScheduledTasks/Running/'+t.Id,running?'DELETE':'POST');message('Команда отправлена.');await status();}
+   catch{message('Не удалось изменить состояние задачи. Проверьте права и сохранённые настройки.');button.disabled=false;}
+  };
+ }
+ const tr=daily?.Triggers||[],single=tr.length===1&&tr[0].Type==='DailyTrigger';
+ field('ltApply').disabled=field('ltTime').disabled=!single;
+ let next='Расписание можно настроить в планировщике Jellyfin.';
+ if(single){
+  const mins=Math.round(tr[0].TimeOfDayTicks/600000000),time=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
+  if(!editing)field('ltTime').value=time;
+  const date=new Date(now.slice(0,10)+'T00:00:00Z');
+  if(now.slice(11,16)>=time)date.setUTCDate(date.getUTCDate()+1);
+  next='Следующий запуск по времени сервера — '+date.toLocaleDateString('ru-RU',{timeZone:'UTC'})+' в '+time;
+ }
+ const last=daily?.LastExecutionResult;
+ field('ltSchedule').textContent='Последняя проверка — '+(last?new Date(last.EndTimeUtc).toLocaleString('ru-RU')+' ('+(states[last.Status]||last.Status)+')':'нет данных')+'. '+next;
+}
+field('ltTime').oninput=()=>editing=true;
+field('ltApply').onclick=async()=>{
+ const value=field('ltTime').value;if(!daily||!value)return;
+ const [h,m]=value.split(':').map(Number);
+ try{
+  const current=await get('ScheduledTasks/'+daily.Id);
+  if(JSON.stringify(current.Triggers)!==JSON.stringify(daily.Triggers))throw Error();
+  await send('ScheduledTasks/'+daily.Id+'/Triggers','POST',[{...daily.Triggers[0],TimeOfDayTicks:(h*60+m)*600000000}]);
+  editing=false;message('Расписание сохранено.');await status();
+ }catch{message('Не удалось сохранить расписание. Обновите страницу.');}
+};
+async function status(){
+ if(busy)return;
+ busy=true;
+ try{
+  const tasks=await get('ScheduledTasks');
+  const s=await get('Lift/Admin/Status'),total=s.Counts.reduce((a,b)=>a+b,0);
+  jobs(tasks,s.ServerNow);
+  const p=s.Preview;
+  const gib=n=>n==null?'нет данных':(n/1073741824).toFixed(1)+' ГиБ';
+  field('ltPreview').textContent=p?
+   'Оценка от '+new Date(p.Checked).toLocaleString('ru-RU')+' · Lift '+fmt(p.Counts.reduce((a,b)=>a+b,0))+
+   ' · Дополнительно около '+gib(p.EstimateBytes)+' · Свободно '+gib(p.Free):
+   'Запустите оценку, чтобы узнать объём полного импорта без изменения библиотеки.';
+
+  field('ltDetails').hidden=!s.Issues?.length;
+  const list=field('ltIssues');list.textContent='';
+  for(const issue of s.Issues||[]){
+   const li=document.createElement('li');
+   li.textContent=issue.Title+' — '+(issue.Detail||{numbering:'нумерация серий',error:'ошибка TMDB',conflict:'конфликт ID'}[issue.Reason]||issue.Reason);
+   list.appendChild(li);
+  }
+  field('ltTotal').textContent=fmt(total);field('ltMatched').textContent=fmt(s.Matched);
+  field('ltQueue').textContent=fmt(s.Queued);
+  field('ltSize').textContent=s.Bytes==null?'Подсчёт…':s.Bytes>=1073741824?(s.Bytes/1073741824).toFixed(2)+' ГиБ':fmt(Math.round(s.Bytes/1048576))+' МиБ';
+  const percent=total?Math.max(0,100*(total-s.Queued)/total):0;
+  field('ltPercent').textContent='Вне очереди '+percent.toFixed(1)+'%';field('ltBar').value=percent;
+  field('ltErrors').textContent='Без совпадения — '+fmt(s.Missing)+' · Ошибки TMDB — '+fmt(s.Errors)+' · Нумерация — '+fmt(s.Numbering)+' · Ожидают Lift — '+fmt(s.Pending);
+  ['films','cartoons','series','tvshows','cartoon_series','anime_films','anime_series'].forEach((k,i)=>field('count_'+k).textContent=fmt(s.Counts[i])+(p?.Counts[i]?' / '+fmt(p.Counts[i]):''));
+ }catch{message('Не удалось загрузить статистику. Проверьте доступ к панели администратора.');}
+ finally{busy=false;}
+}
+page.addEventListener('pagehide',()=>clearInterval(timer));
+page.addEventListener('pageshow',async()=>{
+const c=await ApiClient.getPluginConfiguration(id);
+keys.forEach(k=>field(k).value=c[k]);
+field('RememberVoice').checked=c.RememberVoice!==false;
+field('VoicePriorities').value=c.VoicePriorities||'';
+devices(c);
+for(const k of ['AutoTmdb','AllowFull'])field(k).checked=c[k];
+clearInterval(timer);status();timer=setInterval(status,10000);
+field('Subtitles').checked=c.Subtitles;
+field('IncludeNewTitles').checked=c.IncludeNewTitles;
+Object.keys(categories).forEach(k=>field('cat_'+k).checked=c.EnabledCategories.split(',').includes(k));
+});
+field('liftForm').onsubmit=async e=>{
+e.preventDefault();
+const c=await ApiClient.getPluginConfiguration(id);
+keys.forEach(k=>c[k]=['Port','Height','Workers'].includes(k)?Number(field(k).value):field(k).value);
+for(const k of ['AutoTmdb','AllowFull'])c[k]=field(k).checked;
+c.RememberVoice=field('RememberVoice').checked;
+c.VoicePriorities=field('VoicePriorities').value.trim();
+c.DeviceLimits=(c.DeviceLimits||[]).filter(p=>!profiles.has(p.DeviceId));
+for(const [DeviceId,select] of profiles)if(Number(select.value)>0)c.DeviceLimits.push({DeviceId,Height:Number(select.value)});
+c.Subtitles=field('Subtitles').checked;
+c.IncludeNewTitles=field('IncludeNewTitles').checked;
+c.EnabledCategories=Object.keys(categories).filter(k=>field('cat_'+k).checked).join(',');
+Dashboard.processPluginConfigurationUpdateResult(await ApiClient.updatePluginConfiguration(id,c));
+};
+})();
+</script></div></body></html>

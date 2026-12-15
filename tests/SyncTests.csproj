@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<TargetFramework>net10.0</TargetFramework>
+<OutputType>Exe</OutputType>
+<ImplicitUsings>enable</ImplicitUsings>
+<Nullable>enable</Nullable>
+</PropertyGroup>
+<ItemGroup>
+<Compile Include="../Sync*.cs;../FullImport.cs;../PreviewImport.cs;../CardRefresh.cs;../TitleMatch.cs;../SeasonPlan.cs;../Preferences.cs"/>
+<FrameworkReference Include="Microsoft.AspNetCore.App"/>
+<Reference Include="Microsoft.Data.Sqlite;SQLitePCLRaw.batteries_v2;SQLitePCLRaw.core;SQLitePCLRaw.provider.e_sqlite3">
+<HintPath>../.lab/jellyfin/%(Identity).dll</HintPath>
+</Reference>
+<None Include="../.lab/jellyfin/e_sqlite3.dll" Link="e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest"/>
+</ItemGroup>
+</Project>
