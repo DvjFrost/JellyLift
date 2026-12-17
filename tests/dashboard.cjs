@@ -30,9 +30,11 @@ vm.runInNewContext(script,{ApiClient,Dashboard:{processPluginConfigurationUpdate
  assert.equal(JSON.parse(sent.data)[0].TimeOfDayTicks,225000000000);
  const rows=get('#ltDevices').children;
  assert.equal(rows.length,2);rows[0].children[1].value='480';
+ get('#DownloadMode').value='fast';
  get('#VoicePriorities').value='LostFilm, Amedia';
  await get('#liftForm').onsubmit({preventDefault(){}});
  assert.equal(saved.DeviceLimits.length,1);assert.equal(saved.DeviceLimits[0].DeviceId,'p');assert.equal(saved.DeviceLimits[0].Height,480);
+ assert.equal(saved.DownloadMode,'fast');
  assert.equal(saved.VoicePriorities,'LostFilm, Amedia');
  assert.equal(saved.RememberVoice,true);
  console.log('PASS device and audio settings');

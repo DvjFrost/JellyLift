@@ -85,6 +85,7 @@ namespace Lift
             Console.WriteLine("PASS promoted series, changed hashes, reordered feed and insufficient overlap");
             await StreamTests.Run();
             await SegmentTests.Run();
+            await PipelineTests.Run();
             if(TitleMatch.Names("Мумия возвращается / Мумия 2").Length!=2||
                 TitleMatch.Score(["Стажёр"],["The Intern"],"Стажер","The Intern")!=3)throw new Exception("metadata checks");
             if(!SeasonPlan.IsAbsolute([(1,[1,2,3]),(2,[5,4,0])])||SeasonPlan.IsAbsolute([(1,[1,2]),(2,[1,2])])||

@@ -5,7 +5,8 @@ namespace Lift;
 internal static class SegmentReader
 {
     internal static async Task Read(HttpClient client,Uri url,Stream target,CancellationToken ct,
-        Action<int,string,TimeSpan> retry,Func<TimeSpan,CancellationToken,Task>? pause=null)
+        Action<int,string,TimeSpan> retry,Func<TimeSpan,CancellationToken,Task>? pause=null,
+        Func<CancellationToken,Task>? permit=null)
     {
         pause??=Task.Delay;
         var offset=target.Position;
@@ -14,6 +15,7 @@ internal static class SegmentReader
             TimeSpan? requested=null;
             try
             {
+                if(permit!=null)await permit(ct);
                 using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
                 timeout.CancelAfter(TimeSpan.FromMinutes(2));
                 using var response=await client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token);

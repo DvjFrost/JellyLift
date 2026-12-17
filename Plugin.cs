@@ -12,6 +12,7 @@ namespace Lift;
 public sealed class Settings : BasePluginConfiguration
 {
     public string EnabledCategories { get; set; } = "films,cartoons,series,tvshows,cartoon_series,anime_films,anime_series";
+    public string DownloadMode {get;set;}="standard";
     public string Codec { get; set; } = "h264";
     public int Height { get; set; } = 720;
     public DeviceLimit[] DeviceLimits {get;set;}=[];
@@ -48,5 +49,5 @@ internal static class Source
         AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = false
     }) { Timeout = TimeSpan.FromSeconds(25) };
 
-    internal static Task<JsonNode> Get(string path,CancellationToken ct)=>LiftRequests.Read(path,null,ct);
+    internal static Task<JsonNode> Get(string path,CancellationToken ct)=>LiftRequests.Read(path,null,ct,true);
 }

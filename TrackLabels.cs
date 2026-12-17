@@ -33,6 +33,7 @@ public sealed class Registration : IPluginServiceRegistrator
                 return new LibraryBatchPersistence(inner, sp.GetRequiredService<ILogger<LibraryBatchPersistence>>());
             }, persistenceDescriptor.Lifetime));
         }
+        ProbeCache.Register(services);
         services.AddHostedService<ResumeLift>();
         services.AddTransient<Enrich>();
         services.AddHostedService<CardRefresh>();
@@ -62,8 +63,6 @@ internal sealed class TrackLabels : IAsyncResultFilter
     {
         var value = (context.Result as ObjectResult)?.Value;
         var item = value as BaseItemDto;
-        if(item!=null && context.HttpContext.Request.Method=="GET" && item.Type.ToString() is "Series" or "Season" or "Movie" or "Episode")
-            CardRefresh.Request(item.Id);
         var sources = (value as PlaybackInfoResponse)?.MediaSources ?? item?.MediaSources;
         var compact = new HashSet<MediaStream>(ReferenceEqualityComparer.Instance);
         if (sources != null)
@@ -168,6 +167,8 @@ internal sealed class TrackLabels : IAsyncResultFilter
             });
             context.Result = new JsonResult(value, options) { StatusCode = result.StatusCode };
         }
+        if(item!=null && context.HttpContext.Request.Method=="GET" && item.Type.ToString() is "Series" or "Season" or "Movie" or "Episode")
+            CardRefresh.Request(item.Id);
         await next();
     }
 

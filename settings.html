@@ -53,6 +53,14 @@
 <details><summary>Пути и подключение</summary><div class="inputContainer"><label for="Root">Корневая папка Lift</label><input is="emby-input" required id="Root"></div>
 <div class="inputContainer"><label for="Port">Внутренний HTTP-порт Jellyfin</label><input is="emby-input" id="Port" type="number" min="1" max="65535" required></div></details>
 <label><input type="checkbox" is="emby-checkbox" id="Subtitles"> Загружать доступные субтитры при открытии карточки</label>
+<h2>Загрузки</h2>
+<label for="DownloadMode">Скорость скачивания</label>
+<select is="emby-select" id="DownloadMode">
+<option value="eco">Экономный · 1 запрос, 500 мс</option>
+<option value="standard">Стандартный · 2 запроса, 150 мс</option>
+<option value="fast">Быстрый · 4 запроса, 50 мс</option>
+<option value="max">Максимальный · 6 запросов без паузы</option></select>
+<p class="liftSmall">Указаны предел одновременных запросов и интервал между стартами. Режим применяется со следующего файла. При сбоях скорость временно снижается.</p>
 <h2>Категории импорта</h2>
 <p>Отключение категории не удаляет ранее созданные файлы.</p>
 <div id="categories"></div>
@@ -73,7 +81,7 @@
 <script>
 (function(){
 const id='e3f58d9c-274a-4c32-9802-3d2c6c244672', page=document.querySelector('#liftPage');
-const field=k=>page.querySelector('#'+k), keys=['Codec','Height','Root','Port','Workers'];
+const field=k=>page.querySelector('#'+k), keys=['DownloadMode','Codec','Height','Root','Port','Workers'];
 const categories={films:'Фильмы',series:'Сериалы',cartoons:'Мультфильмы',cartoon_series:'Мультсериалы',anime_films:'Аниме-фильмы',anime_series:'Аниме-сериалы',tvshows:'ТВ-шоу'};
 field('categories').innerHTML=Object.entries(categories).map(([k,v])=>'<p><label><input type="checkbox" id="cat_'+k+'"> '+v+' · <b id="count_'+k+'"></b></label></p>').join('');
 const profiles=new Map();

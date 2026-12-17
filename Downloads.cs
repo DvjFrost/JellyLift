@@ -51,7 +51,7 @@ internal static class DownloadCatalog
         var path=title.Series?Path.Combine(title.Directory,$"Season {season:00}",stem+".strm"):Path.Combine(title.Directory,"movie.strm");
         if(!File.Exists(path))throw new InvalidDataException();
         var key=codec switch{"h264"=>"hls","vp9"=>"dash_vp9","av1"=>"dash_av1",_=>throw new InvalidDataException()};
-        var media=await Source.Get($"playlist?id={title.Id}",ct);
+        var media=await LiftRequests.Read($"playlist?id={title.Id}",null,ct);
         if(title.Series)media=media["seasons"]?.AsArray().FirstOrDefault(s=>s?["season"]?.ToString()==season.ToString())?
             ["episodes"]?.AsArray().FirstOrDefault(e=>e?["episode_label"]?.ToString()==label||e?["episode"]?.ToString()==label)
             ??throw new InvalidDataException();

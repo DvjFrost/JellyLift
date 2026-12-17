@@ -103,6 +103,7 @@ internal sealed class VoiceFilter:IAsyncActionFilter
         if(info!=null)
         {
             Observe(http,info);
+            NextEpisode.Progress(info.ItemId,info.PositionTicks);
             Confirm(http,Lookup(http,info.ItemId,info.PlaySessionId),info.AudioStreamIndex,"player");
         }
         var request=http.Request;
@@ -117,6 +118,8 @@ internal sealed class VoiceFilter:IAsyncActionFilter
 
     internal static void Apply(HttpContext http,MediaSourceInfo source,Uri uri,string[] names,PlaybackInfoResponse? playback)
     {
+        if(playback!=null&&http.Items[ItemKey] is Guid playing)
+            NextEpisode.Register(playing,uri.AbsolutePath,source.RunTimeTicks);
         var tracks=source.MediaStreams.Where(x=>x.Type==MediaStreamType.Audio).OrderBy(x=>x.Index).ToArray();
         if(names.Length==0||names.Length!=tracks.Length||http.User.Identity?.IsAuthenticated!=true)return;
         var parts=uri.AbsolutePath.Split('/');

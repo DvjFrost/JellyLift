@@ -239,25 +239,6 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
         var videoPath=Path.Combine(work,"video.part");
         var audioPath=Path.Combine(work,"audio.part");
         var temp=Path.Combine(work,"output.part");
-        int done=0;
-        async Task Fetch(Uri[] urls,string path)
-        {
-            await using var writer=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,true);
-            foreach(var url in urls)
-            {
-                await Task.Delay(500,ct);
-                var free=PreviewImport.Available(work);
-                if(free.HasValue && free.Value<writer.Position+(path==audioPath?new FileInfo(videoPath).Length:0)+1024L*1024*1024)
-                    throw new IOException("Insufficient free space");
-                await SegmentReader.Read(Source.Http,url,writer,ct,(attempt,reason,delay)=>
-                {
-                    retryAt=DateTimeOffset.UtcNow+delay;
-                    log.LogWarning("Lift {Job} segment {Segment} retry {Attempt} after {Seconds}s ({Reason})",
-                        job.Id,done+1,attempt,delay.TotalSeconds,reason);
-                });
-                job.Percent=++done*95/(v.Length+a.Length);
-            }
-        }
         // A stopped server may have left this job's private staging files behind.
         void Cleanup()
         {
@@ -266,8 +247,13 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
         Cleanup();
         try
         {
-            await Fetch(v,videoPath);
-            if(a.Length>0)await Fetch(a,audioPath);
+            await SegmentPipeline.Run(Source.Http,Plugin.Current.Configuration.DownloadMode,v,a,videoPath,audioPath,
+                percent=>job.Percent=percent,(number,attempt,reason,delay)=>{
+                    var resume=DateTimeOffset.UtcNow+delay;
+                    if(resume>retryAt)retryAt=resume;
+                    log.LogWarning("Lift {Job} segment {Segment} retry {Attempt} after {Seconds}s ({Reason})",
+                        job.Id,number,attempt,delay.TotalSeconds,reason);
+                },ct,()=>PreviewImport.Available(work));
             if(PreviewImport.Available(work) is long free && free<new FileInfo(videoPath).Length+(a.Length>0?new FileInfo(audioPath).Length:0)+1024L*1024*1024)throw new IOException();
             await StreamMux.Remux(encoder.EncoderPath,videoPath,a.Length>0?audioPath:null,temp,r.Voice,mp4,ct);
             lock(jobs)

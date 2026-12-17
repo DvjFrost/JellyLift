@@ -5,10 +5,16 @@ namespace Lift;
 internal static class Source
 {
     internal static int Calls;
+    internal static readonly List<string> Order=[];
     private sealed class Handler:HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
         {
+            if(req.RequestUri!.AbsolutePath.StartsWith("/priority/"))
+            {
+                Order.Add(req.RequestUri.AbsolutePath);
+                return Task.FromResult(new HttpResponseMessage{Content=new StringContent("{}")});
+            }
             Calls++;
             return Task.FromResult(new HttpResponseMessage(Calls>1?System.Net.HttpStatusCode.TooManyRequests:System.Net.HttpStatusCode.OK)
                 {Content=new StringContent("{}")});
@@ -21,6 +27,17 @@ internal static class StreamTests
 {
     internal static async Task Run()
     {
+        var seasons=JsonNode.Parse("""[{"season":2,"episodes":[{"episode":1}]},{"season":1,"episodes":[{"episode_label":"4-5"},{"episode":2},{"episode":1}]}]""")!.AsArray();
+        if(EpisodeOrder.Following(seasons,1,"2")!=(1,"4-5")||EpisodeOrder.Following(seasons,1,"4-5")!=(2,"1")||
+           EpisodeOrder.Following(seasons,2,"1")!=null)throw new Exception("episode order");
+        Console.WriteLine("PASS next episode, combined episodes and next season");
+        await LiftRequests.Read("priority/start",null,default);
+        var background=LiftRequests.Read("priority/background",null,default);
+        var player=LiftRequests.Read("priority/player",null,default,true);
+        await Task.WhenAll(background,player);
+        if(!Source.Order.SequenceEqual(new[]{"/priority/start","/priority/player","/priority/background"}))
+            throw new Exception("playback priority");
+        Console.WriteLine("PASS playback priority while catalog waits");
         var watch=System.Diagnostics.Stopwatch.StartNew();
         await Task.WhenAll(Enumerable.Range(0,12).Select(_=>LiftRequests.Read("playlist?id=1",null,default)));
         if(Source.Calls!=1)throw new Exception("duplicate API calls");

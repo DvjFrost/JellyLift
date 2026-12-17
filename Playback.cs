@@ -36,7 +36,10 @@ public sealed class PlaybackController : ControllerBase
         if (id<=0 || season<0 || !Regex.IsMatch(episode,@"^[0-9]+(-[0-9]+)?$")) return NotFound();
         try
         {
-            return await Resolve(id,season,episode,ct);
+            var prepared=await Prepare(id,season,episode,ct);
+            if(prepared==null)return NotFound("Нет подходящего потока для выбранного кодека и разрешения");
+            Response.Headers.CacheControl="no-store";
+            return Content(prepared.Text,prepared.Type);
         }
         catch (HttpRequestException ex)
         {
@@ -48,17 +51,38 @@ public sealed class PlaybackController : ControllerBase
         }
     }
 
-    private async Task<IActionResult> Resolve(int id,int season,string episode,CancellationToken ct)
+    internal record Prepared(string Text,string Type);
+    private static readonly MemoryCache Ready=new(new MemoryCacheOptions{SizeLimit=32*1024*1024});
+    private static readonly SemaphoreSlim[] Locks=Enumerable.Range(0,128).Select(_=>new SemaphoreSlim(1,1)).ToArray();
+    internal static async Task<Prepared?> Prepare(int id,int season,string episode,CancellationToken ct,bool background=false)
     {
-        var media = await Source.Get($"playlist?id={id}", ct);
+        var c=Plugin.Current.Configuration;
+        string path=$"/Lift/{id}/{season}/{episode}/play";
+        var key=(path,c.Codec,c.Height);
+        if(Ready.TryGetValue(key,out Prepared? hit))return hit;
+        var gate=Locks[(path.GetHashCode()&int.MaxValue)%Locks.Length];
+        await gate.WaitAsync(ct);
+        try
+        {
+            if(Ready.TryGetValue(key,out hit))return hit;
+            var result=await Resolve(id,season,episode,path,c,ct,background);
+            if(result!=null)Ready.Set(key,result,new MemoryCacheEntryOptions()
+                .SetSize(result.Text.Length*2L).SetAbsoluteExpiration(TimeSpan.FromSeconds(55)));
+            return result;
+        }
+        finally{gate.Release();}
+    }
+
+    private static async Task<Prepared?> Resolve(int id,int season,string episode,string path,Settings c,CancellationToken ct,bool background)
+    {
+        var media=await LiftRequests.Read($"playlist?id={id}",null,ct,!background);
         if (season != 0 || media["seasons"] is JsonArray)
         {
             media = media["seasons"]?.AsArray().FirstOrDefault(s=>s!["season"]!.ToString()==season.ToString())?
                 ["episodes"]?.AsArray().FirstOrDefault(e=>e?["episode_label"]?.ToString()==episode ||
                     e?["episode"]?.ToString()==episode);
-            if (media is null) return NotFound();
+            if (media is null) return null;
         }
-        var c = Plugin.Current.Configuration;
         var codecs = c.Codec=="auto" ? new[]{"h264","vp9","av1"} : new[]{c.Codec};
         foreach (var codec in codecs)
         {
@@ -70,14 +94,13 @@ public sealed class PlaybackController : ControllerBase
             string? result = hls ? Hls(data,url,c.Height,media["audio"]?["names"] as JsonArray) : Dash(data,url,c.Height);
             if (result!=null)
             {
-                TrackLabels.Remember(Request.Path.Value!,media,hls);
-                if(hls) Manifests.Set(Request.Path.Value!,new Master(data,url,media["audio"]?["names"] as JsonArray),new MemoryCacheEntryOptions()
+                TrackLabels.Remember(path,media,hls);
+                if(hls) Manifests.Set(path,new Master(data,url,media["audio"]?["names"] as JsonArray),new MemoryCacheEntryOptions()
                     .SetSize(1).SetAbsoluteExpiration(TimeSpan.FromMinutes(2)));
-                Response.Headers.CacheControl="no-store";
-                return Content(result,hls ? "application/vnd.apple.mpegurl" : "application/dash+xml");
+                return new Prepared(result,hls ? "application/vnd.apple.mpegurl" : "application/dash+xml");
             }
         }
-        return NotFound("Нет подходящего потока для выбранного кодека и разрешения");
+        return null;
     }
 
     internal static string? Hls(string data, Uri url, int cap, JsonArray? names)
