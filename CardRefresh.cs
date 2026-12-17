@@ -32,7 +32,7 @@ internal sealed class CardRefresh(ILibraryManager library, ILibraryMonitor monit
                     recent.Set(id,true,new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromSeconds(30)));
                     if(await Sync.Card(id,parts[1],cfg,monitor,ct))
                     {
-                        recent.Set(id,true,new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromMinutes(10)));
+                        recent.Set(id,true,new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromHours(6)));
                         log.LogInformation("Lift checked card {LiftId}",id);
                     }
                     continue;

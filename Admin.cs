@@ -67,7 +67,8 @@ public sealed class LiftAdminController:ControllerBase
             cmd.CommandText="SELECT count(*) FROM pending";
             pending=(long)cmd.ExecuteScalar()!;
         }
-        return Ok(new {ServerNow=DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture),Issues=issues,Counts=counts,Matched=matched,Queued=queued,Pending=pending,Errors=errors,
+        var traffic=Traffic.Current.Report(DateTimeOffset.Now);
+        return Ok(new {traffic.Today,traffic.Day,ServerNow=DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss",System.Globalization.CultureInfo.InvariantCulture),Issues=issues,Counts=counts,Matched=matched,Queued=queued,Pending=pending,Errors=errors,
             Missing=missing,Numbering=numbering});
     }
 }

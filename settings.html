@@ -30,6 +30,14 @@
 <details id="ltDetails" hidden><summary>Ошибки и расхождения · до 30 карточек</summary><ul id="ltIssues" class="liftSmall"></ul></details>
 <div id="ltTasks"></div>
 </div>
+<h2>Обращения к Lift</h2>
+<div class="liftPanel">
+<table style="width:100%;text-align:right;font-variant-numeric:tabular-nums;border-spacing:0 .55em">
+<thead><tr><th style="text-align:left">Плагин</th><th>Сегодня</th><th>За 24 ч</th></tr></thead>
+<tbody id="ltTraffic"></tbody>
+</table>
+<div class="liftSmall">Сегодня — с полуночи сервера. Обновление раз в минуту. Объём полученных данных указан после распаковки, без заголовков. Запросы плеера, FFmpeg и TMDB сюда не входят. Ответы 429 входят в число ошибок.</div>
+</div>
 <h2>Расписание Lift</h2>
 <div class="liftPanel">
 <div id="ltSchedule" class="liftSmall"></div>
@@ -166,6 +174,19 @@ async function status(){
   const tasks=await get('ScheduledTasks');
   const s=await get('Lift/Admin/Status'),total=s.Counts.reduce((a,b)=>a+b,0);
   jobs(tasks,s.ServerNow);
+  const body=field('ltTraffic');
+  body.textContent='';
+  for(const [key,label] of Object.entries({Api:'Запросы API',Cdn:'Запросы CDN',ApiHits:'Из кэша API',Cards:'Карточки из кэша',Errors:'Ошибки',Limited:'Ограничения 429',Bytes:'Получено'})){
+   const row=document.createElement('tr');
+   const name=document.createElement('td');name.textContent=label;name.setAttribute('style','text-align:left');row.appendChild(name);
+   for(const period of [s.Today,s.Day]){
+    const cell=document.createElement('td'),n=period?.[key]??0;
+    const unit=Math.min(4,Math.floor(Math.log2(Math.max(1,n))/10));
+    cell.textContent=key==='Bytes'?(n/1024**unit).toLocaleString('ru-RU',{maximumFractionDigits:1})+' '+['Б','КиБ','МиБ','ГиБ','ТиБ'][unit]:fmt(n);
+    row.appendChild(cell);
+   }
+   body.appendChild(row);
+  }
   field('ltDetails').hidden=!s.Issues?.length;
   const list=field('ltIssues');list.textContent='';
   for(const issue of s.Issues||[]){

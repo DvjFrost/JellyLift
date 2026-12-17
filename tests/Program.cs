@@ -99,6 +99,7 @@ namespace Lift
                SeasonPlan.Build(["S01E01-E02","S01E02"],1,[1,2],null).Entries.Count!=0)
                 throw new Exception("episode mapping");
             Console.WriteLine("PASS extra, zero, combined, absolute, partial and overlapping episodes");
+            await TrafficTests.Run();
             SQLitePCL.Batteries_V2.Init();
             var c=Plugin.Current.Configuration;
             Directory.CreateDirectory(c.Root);

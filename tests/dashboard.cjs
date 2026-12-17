@@ -13,11 +13,13 @@ const ApiClient={
  getUrl:x=>x,ajax:async req=>sent=req,
  getPluginConfiguration:async()=>({EnabledCategories:'films',Workers:2,Height:720,AutoTmdb:true}),
  getJSON:async path=>path==='Devices'?{Items:[{Name:'Phone',AppName:'Jellyfin for Android',Id:'p'},{Name:'Browser',AppName:'Jellyfin Web',Id:'b'}]}:path==='ScheduledTasks'?[job]:path==='ScheduledTasks/daily'?job:
- {Preview:{Counts:[68810,2804,16564,807,1573,477,1287],Free:331697242112,EstimateBytes:12690284922,Checked:'2026-12-15T05:54:01Z'},ServerNow:'2026-12-31T14:05:00',Counts:[7450,300,1800,90,170,50,140],Queued:200,Matched:9000,Pending:0,Numbering:1,Missing:2,Errors:0,Issues:[{Title:'Test',Reason:'numbering'}]}
+ {Today:{Api:3},Day:{Api:8},Preview:{Counts:[68810,2804,16564,807,1573,477,1287],Free:331697242112,EstimateBytes:12690284922,Checked:'2026-12-15T05:54:01Z'},ServerNow:'2026-12-31T14:05:00',Counts:[7450,300,1800,90,170,50,140],Queued:200,Matched:9000,Pending:0,Numbering:1,Missing:2,Errors:0,Issues:[{Title:'Test',Reason:'numbering'}]}
 };
 vm.runInNewContext(script,{ApiClient,Dashboard:{processPluginConfigurationUpdateResult(){}},document:{querySelector:()=>page,createElement:el},setInterval:()=>1,clearInterval(){}});
 (async()=>{
  await page.pageshow();await new Promise(r=>setImmediate(r));
+ assert.equal(get('#ltTraffic').children[0].children[1].textContent,'3');
+ assert.equal(get('#ltTraffic').children[0].children[2].textContent,'8');
  assert.equal(get('#ltTime').value,'04:00');
  assert.match(get('#ltSchedule').textContent,/01\.01\.2027/);
  assert.equal(get('#ltBar').value,98);

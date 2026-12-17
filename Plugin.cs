@@ -45,9 +45,9 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages
 
 internal static class Source
 {
-    internal static readonly HttpClient Http = new(new HttpClientHandler {
+    internal static readonly HttpClient Http = new(new TrafficHandler(new HttpClientHandler {
         AutomaticDecompression = DecompressionMethods.All, AllowAutoRedirect = false
-    }) { Timeout = TimeSpan.FromSeconds(25) };
+    },Traffic.Current)) { Timeout = TimeSpan.FromSeconds(25) };
 
     internal static Task<JsonNode> Get(string path,CancellationToken ct)=>LiftRequests.Read(path,null,ct,true);
 }

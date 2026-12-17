@@ -85,6 +85,7 @@ internal static class CardTracks
                 if(snapshot is {Streams.Length:>0,Labels:not null} &&
                    !snapshot.Streams.Any(s=>s.IsExternal && s.Path!=null && !File.Exists(s.Path)))
                 {
+                    Traffic.Current.Add(new(Cards:1));
                     onCached?.Invoke(snapshot.Labels);
                     TrackLabels.Restore(uri.AbsolutePath,snapshot.Labels);
                     source.MediaStreams=snapshot.Streams.ToList();

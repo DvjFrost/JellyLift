@@ -34,6 +34,7 @@ public sealed class Registration : IPluginServiceRegistrator
             }, persistenceDescriptor.Lifetime));
         }
         ProbeCache.Register(services);
+        services.AddHostedService<TrafficWriter>();
         services.AddHostedService<ResumeLift>();
         services.AddTransient<Enrich>();
         services.AddHostedService<CardRefresh>();

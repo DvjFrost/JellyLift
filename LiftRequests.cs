@@ -37,11 +37,11 @@ internal static class LiftRequests
     internal static async Task<JsonNode> Read(string path,string[]? ids,CancellationToken ct,bool priority=false)
     {
         var cacheable=ids==null && (path.StartsWith("playlist?id=")||path.StartsWith("info/"));
-        if(cacheable && Cache.TryGetValue(path,out string? hit))return JsonNode.Parse(hit!)!;
+        if(cacheable && Cache.TryGetValue(path,out string? hit)){Traffic.Current.Add(new(ApiHits:1));return JsonNode.Parse(hit!)!;}
         await Enter(priority,ct,cacheable?path:null);
         try
         {
-            if(cacheable && Cache.TryGetValue(path,out hit))return JsonNode.Parse(hit!)!;
+            if(cacheable && Cache.TryGetValue(path,out hit)){Traffic.Current.Add(new(ApiHits:1));return JsonNode.Parse(hit!)!;}
             if(cooldown>DateTimeOffset.UtcNow)
                 throw new HttpRequestException("Lift cooldown",null,HttpStatusCode.TooManyRequests);
             next=DateTimeOffset.UtcNow.AddMilliseconds(750);
