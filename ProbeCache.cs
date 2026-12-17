@@ -51,7 +51,7 @@ public class ProbeCache:DispatchProxy
     private async Task<MediaInfo> Probe(MediaInfoRequest req,Uri url,CancellationToken ct)
     {
         var c=Plugin.Current.Configuration;
-        var key=(url.AbsoluteUri,c.Codec,c.Height,req.ExtractChapters,req.MediaType);
+        var key=(url.AbsoluteUri,c.Codec,c.Height,req.ExtractChapters,req.MediaType,JsonSerializer.Serialize(TrackLabels.Lookup(url.AbsolutePath)));
         var gate=Locks[(key.GetHashCode()&int.MaxValue)%Locks.Length];
         await gate.WaitAsync(ct);
         try

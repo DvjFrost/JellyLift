@@ -47,8 +47,11 @@ public sealed class Registration : IPluginServiceRegistrator
 
 internal sealed class TrackLabels : IAsyncResultFilter
 {
-    private sealed record Labels(string[] Audio, string[] Subs);
+    internal sealed record Labels(string[] Audio, string[] Subs);
     private static readonly ConcurrentDictionary<string,Labels> Cache = new();
+
+    internal static Labels? Lookup(string path)=>Cache.GetValueOrDefault(path);
+    internal static void Restore(string path,Labels labels)=>Cache.TryAdd(path,labels);
 
     internal static void Remember(string path, JsonNode media, bool hls)
     {
@@ -71,9 +74,10 @@ internal sealed class TrackLabels : IAsyncResultFilter
             if (!Uri.TryCreate(source.Path, UriKind.Absolute, out var uri) ||
                 uri.Host!="127.0.0.1" || uri.Port!=Plugin.Current.Configuration.Port ||
                 !uri.AbsolutePath.StartsWith("/Lift/",StringComparison.Ordinal)) continue;
+            Labels? labels=null;
             if(item!=null && context.HttpContext.Request.Method=="GET")
-                await CardTracks.Load(item,source,uri,context.HttpContext.RequestServices,context.HttpContext.RequestAborted);
-            if (!Cache.TryGetValue(uri.AbsolutePath,out var labels))
+                await CardTracks.Load(item,source,uri,context.HttpContext.RequestServices,context.HttpContext.RequestAborted,onCached:x=>labels=x);
+            if (labels==null && !Cache.TryGetValue(uri.AbsolutePath,out labels))
             {
                 // Item details can be requested before the first playback after restart.
                 var parts=uri.AbsolutePath.Split('/');

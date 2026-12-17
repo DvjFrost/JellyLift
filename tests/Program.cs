@@ -102,6 +102,18 @@ namespace Lift
             SQLitePCL.Batteries_V2.Init();
             var c=Plugin.Current.Configuration;
             Directory.CreateDirectory(c.Root);
+            using(var store=new TrackStore())
+            {
+                store.Save(c.Root,"a","cached"u8.ToArray());
+                store.Save(c.Root,"b","https://cdn/test"u8.ToArray());
+            }
+            using(var store=new TrackStore())
+                if(!store.Read(c.Root,"a").AsSpan().SequenceEqual("cached"u8)||store.Read(c.Root,"b")!=null||
+                   store.Read(c.Root,"other")!=null)throw new Exception("track cache");
+            if(TrackStore.Same(["A"],[],["A","B"],[])||TrackStore.Same(["A","B"],[],["B","A"],[])||
+               TrackStore.Same([],["en"],[],["en","ru"])||!TrackStore.Same(["A"],["en"],["A"],["en"]))
+                throw new Exception("track change detection");
+            Console.WriteLine("PASS persistent track cache and URL exclusion");
             var user=Guid.NewGuid();
             Preferences.Voice(c.Root,user,17,"2. LostFilm");
             if(Preferences.Voice(c.Root,Guid.NewGuid(),17)!=null||Preferences.Voice(c.Root,user,18)!=null||
