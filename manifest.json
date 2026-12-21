@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "e3f58d9c-274a-4c32-9802-3d2c6c244672",
+    "name": "Lift",
+    "description": "Медиатека Lift для Jellyfin. Семь библиотек, ежедневное обновление, озвучки, субтитры и загрузка видео в локальную библиотеку.",
+    "overview": "Фильмы и сериалы Lift в Jellyfin",
+    "owner": "DvjFrost",
+    "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/docs/jellylift.jpg",
+    "versions": [
+      {
+        "version": "0.11.0.0",
+        "changelog": "Статистика запросов и кэш карточек. Проверка описаний и сезонов раз в шесть часов.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/packages/Lift-0.11.0.zip",
+        "checksum": "09cf03f4a5afd1387363c1f9f9d9179d",
+        "timestamp": "2026-12-21T17:31:47Z"
+      }
+    ]
+  }
+]
