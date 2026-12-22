@@ -1,5 +1,3 @@
-using Jellyfin.Api.Extensions;
-using Jellyfin.Api.Models.MediaInfoDtos;
 using MediaBrowser.Model.Session;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
@@ -90,11 +88,12 @@ internal sealed class VoiceFilter:IAsyncActionFilter
         if(args.TryGetValue("itemId",out var raw)&&raw is Guid itemId)
         {
             http.Items[ItemKey]=itemId;
-            var dto=args.Values.OfType<PlaybackInfoDto>().FirstOrDefault();
-            if((args.TryGetValue("enableDirectPlay",out var direct)&&direct is false)||dto?.EnableDirectPlay==false)
+            // The host binds the body. Avoid a static reference to its private DTO.
+            var dto=args.Values.FirstOrDefault(x=>x?.GetType().Name=="PlaybackInfoDto");
+            if((args.TryGetValue("enableDirectPlay",out var direct)&&direct is false)||dto?.GetType().GetProperty("EnableDirectPlay")?.GetValue(dto) is false)
                 http.Items[DisableDirect]=true;
             int? explicitIndex=args.TryGetValue("audioStreamIndex",out var idx)?idx as int?:null;
-            explicitIndex??=args.Values.OfType<PlaybackInfoDto>().FirstOrDefault()?.AudioStreamIndex;
+            explicitIndex??=dto?.GetType().GetProperty("AudioStreamIndex")?.GetValue(dto) as int?;
             if(explicitIndex>=0)http.Items[Explicit]=explicitIndex;
         }
         var info=args.Values.OfType<PlaybackProgressInfo>().FirstOrDefault();

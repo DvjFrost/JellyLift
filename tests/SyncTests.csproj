@@ -6,6 +6,7 @@
 <Nullable>enable</Nullable>
 </PropertyGroup>
 <ItemGroup>
+<Compile Remove="ApiIsolation/**/*.cs"/>
 <Compile Include="../Sync*.cs;../DownloadStreams.cs;../StreamMux.cs;../DownloadSelection.cs;../SegmentReader.cs;../SegmentPipeline.cs;../EpisodeOrder.cs;../LiftRequests.cs;../LibraryBatchPersistence.cs;../FullImport.cs;../PreviewImport.cs;../CardRefresh.cs;../TitleMatch.cs;../SeasonPlan.cs;../Preferences.cs;../TrackStore.cs;../Traffic.cs"/>
 <FrameworkReference Include="Microsoft.AspNetCore.App"/>
 <Reference Include="Microsoft.Data.Sqlite;SQLitePCLRaw.batteries_v2;SQLitePCLRaw.core;SQLitePCLRaw.provider.e_sqlite3">

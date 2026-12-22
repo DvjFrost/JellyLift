@@ -9,12 +9,12 @@
     "imageUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/docs/jellylift.jpg",
     "versions": [
       {
-        "version": "0.11.0.0",
-        "changelog": "Статистика запросов и кэш карточек. Проверка описаний и сезонов раз в шесть часов.",
+        "version": "0.11.1.0",
+        "changelog": "Убрана зависимость глобальных фильтров Lift от Jellyfin.Api. Исправлена ошибка загрузки /System/Info/Public при недоступности сборки API в контексте плагина.",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/packages/Lift-0.11.0.zip",
-        "checksum": "09cf03f4a5afd1387363c1f9f9d9179d",
-        "timestamp": "2026-12-21T17:31:47Z"
+        "sourceUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/packages/Lift-0.11.1.zip",
+        "checksum": "d9ef32f700721226afd86ddf009e05cb",
+        "timestamp": "2026-12-22T16:01:11Z"
       }
     ]
   }

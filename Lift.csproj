@@ -2,14 +2,14 @@
 <PropertyGroup>
 <TargetFramework>net10.0</TargetFramework>
 <AssemblyName>Jellyfin.Plugin.Lift</AssemblyName>
-<Version>0.11.0</Version>
+<Version>0.11.1</Version>
 <ImplicitUsings>enable</ImplicitUsings>
 <Nullable>enable</Nullable>
 <DefaultItemExcludes>$(DefaultItemExcludes);.lab/**;tests/**</DefaultItemExcludes>
 </PropertyGroup>
 <ItemGroup>
 <FrameworkReference Include="Microsoft.AspNetCore.App"/>
-<Reference Include="Jellyfin.Api;MediaBrowser.Common;MediaBrowser.Model;MediaBrowser.Controller;Jellyfin.Data;MediaBrowser.Providers;TMDbLib;Microsoft.Data.Sqlite;Jellyfin.Database.Implementations">
+<Reference Include="MediaBrowser.Common;MediaBrowser.Model;MediaBrowser.Controller;Jellyfin.Data;MediaBrowser.Providers;TMDbLib;Microsoft.Data.Sqlite;Jellyfin.Database.Implementations">
 <HintPath>.lab/jellyfin/%(Identity).dll</HintPath>
 <Private>false</Private>
 </Reference>

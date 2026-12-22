@@ -1,6 +1,5 @@
 using MediaBrowser.Controller.Persistence;
 using Microsoft.Extensions.Logging;
-using Jellyfin.Api.Extensions;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Entities;
