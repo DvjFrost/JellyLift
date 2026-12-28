@@ -47,6 +47,7 @@
 (function(){
 const page=document.querySelector('#liftDownloads'), f=id=>page.querySelector('#ld'+id);
 const url=p=>ApiClient.getUrl('Lift/Downloads'+p),get=p=>ApiClient.getJSON(url(p));
+const displayName=name=>name.replace(/\s*\[Lift-\d+\](?=\s*·|$)/i,"");
 const msg=t=>f('Message').textContent=t;
 const fill=(id,list)=>{const el=f(id);el.textContent='';for(const [v,t] of list)el.appendChild(new Option(t,v));};
 let timer,titles=[],episodes=[],generation=0,request;
@@ -105,7 +106,7 @@ f('Search').onsubmit=async e=>{
   const list=await get('/Search?q='+encodeURIComponent(/^\d+$/.test(q)?'[Lift-'+q+']':q));
   if(g!==generation)return;titles=list;
   if(!titles.length)return msg('Нет совпадений в каталоге Lift.');
-  fill('Title',titles.map(t=>[t.Id,t.Name]));f('Pick').hidden=false;await choose();
+  fill('Title',titles.map(t=>[t.Id,displayName(t.Name)]));f('Pick').hidden=false;await choose();
  }catch{if(g===generation)msg('Не удалось выполнить поиск.');}
 };
 f('Title').onchange=choose;
@@ -134,7 +135,7 @@ async function jobs(){
   const batches=new Set();
   for(const j of list){
    const row=document.createElement('div'),info=document.createElement('div'),detail=document.createElement('small');
-   row.className='ldBox ldRow';info.textContent=j.Name;
+   row.className='ldBox ldRow';info.textContent=displayName(j.Name);
    detail.textContent=[j.Codec.toUpperCase(),j.Height+'p',j.Voice,j.State,j.Percent+'%'].join(' · ');
    info.append(document.createElement('br'),detail);row.append(info);
    if(j.CanCancel){
