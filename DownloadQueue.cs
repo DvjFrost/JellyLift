@@ -6,12 +6,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Lift;
 
-public sealed class DownloadQueue(ILibraryManager library, LiftLibraries libraries, IMediaEncoder encoder,
+public sealed class DownloadQueue(ILibraryManager library, IUserManager users, LiftLibraries libraries, IMediaEncoder encoder,
     ILogger<DownloadQueue> log):BackgroundService
 {
     private sealed record Job(Guid Id,DownloadRequest Request,string Name)
     {
         public string State {get;set;}="Ожидает";
+        public Guid? Owner {get;init;}
+        public bool Remote {get;init;}
         public Guid? Batch {get;init;}
         public int Percent {get;set;}
     }
@@ -26,13 +28,13 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
         File.WriteAllText(file+".tmp",JsonSerializer.Serialize(jobs));
         File.Move(file+".tmp",file,true);
     }
-    public object Status()
+    internal object Status(DownloadAccess access)
     {
-        lock(jobs)return jobs.OrderBy(j=>j.State switch{"Загрузка"=>0,"Ожидает"=>1,_=>2})
+        lock(jobs)return jobs.Where(j=>access.Manage(j.Owner)).OrderBy(j=>j.State switch{"Загрузка"=>0,"Ожидает"=>1,_=>2})
             .Select(j=>new{j.Id,j.Name,j.State,j.Percent,j.Batch,
             j.Request.Codec,j.Request.Height,j.Request.Voice,CanCancel=j.State is "Ожидает" or "Загрузка"}).ToArray();
     }
-    public int Add(DownloadRequest[] selection,string name,string root,bool series)
+    internal int Add(DownloadRequest[] selection,string name,string root,bool series,DownloadAccess access)
     {
         var batch=selection.Length>1?Guid.NewGuid():(Guid?)null;
         var pending=new List<Job>();
@@ -41,7 +43,7 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             var stem=DownloadCatalog.Stem(r.Season,r.Episode);
             var path=series?Path.Combine(root,name,$"Season {r.Season:00}",stem):Path.Combine(root,name,name);
             if(File.Exists(path+(r.Codec=="h264"?".mp4":".mkv")))continue;
-            pending.Add(new Job(Guid.NewGuid(),r,name+(series?" · "+stem:"")){Batch=batch});
+            pending.Add(new Job(Guid.NewGuid(),r,name+(series?" · "+stem:"")){Batch=batch,Owner=access.Owner,Remote=access.Remote});
         }
         lock(jobs)
         {
@@ -59,22 +61,22 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             return pending.Count;
         }
     }
-    public int ClearHistory()
+    internal int ClearHistory(DownloadAccess access)
     {
         lock(jobs)
         {
             var before=jobs.ToArray();
-            int count=jobs.RemoveAll(j=>DownloadSelection.Clearable(j.State));
+            int count=jobs.RemoveAll(j=>access.Manage(j.Owner) && DownloadSelection.Clearable(j.State));
             if(count==0)return 0;
             try{Save();}catch{jobs.Clear();jobs.AddRange(before);throw;}
             return count;
         }
     }
-    public bool RemoveHistory(Guid id)
+    internal bool RemoveHistory(Guid id,DownloadAccess access)
     {
         lock(jobs)
         {
-            var i=jobs.FindIndex(j=>j.Id==id);
+            var i=jobs.FindIndex(j=>j.Id==id && access.Manage(j.Owner));
             if(i<0||jobs[i].State is "Ожидает" or "Загрузка")return false;
             var row=jobs[i];
             jobs.RemoveAt(i);
@@ -82,23 +84,23 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
             return true;
         }
     }
-    public bool CancelBatch(Guid batch)
+    internal bool CancelBatch(Guid batch,DownloadAccess access)
     {
         lock(jobs)
         {
-            var pending=jobs.Where(j=>j.Batch==batch&&j.State is "Ожидает" or "Загрузка").ToArray();
+            var pending=jobs.Where(j=>j.Batch==batch && access.Manage(j.Owner) && j.State is "Ожидает" or "Загрузка").ToArray();
             if(pending.Length==0)return false;
-            if(current?.Batch==batch)active?.Cancel();
+            if(current?.Batch==batch && access.Manage(current.Owner))active?.Cancel();
             foreach(var j in pending)j.State="Отменено";
             Save();
             return true;
         }
     }
-    public bool Cancel(Guid id)
+    internal bool Cancel(Guid id,DownloadAccess access)
     {
         lock(jobs)
         {
-            var j=jobs.Find(j=>j.Id==id);
+            var j=jobs.Find(j=>j.Id==id && access.Manage(j.Owner));
             if(j==null||j.State is not ("Ожидает" or "Загрузка"))return false;
             if(current==j)active?.Cancel();
             j.State="Отменено";Save();return true;
@@ -209,6 +211,19 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
         if(dir.Attributes.HasFlag(FileAttributes.ReparsePoint))throw new InvalidDataException();
         return dir.FullName;
     }
+    private void CheckAccess(Job job,LocalTitle title,string root)
+    {
+        if(job.Owner is not Guid owner)return; // Legacy jobs were exclusively created by administrators.
+        var access=DownloadAccess.ForUser(library,users,owner,job.Remote);
+        var r=job.Request;
+        var dest=DownloadLibraries.List(library.GetVirtualFolders(),Plugin.Current.Configuration.Root)
+            .FirstOrDefault(x=>x.Id==r.Destination && x.Series==title.Series && x.Path==root);
+        if(access==null || dest==null || !access.Target(dest) ||
+            !access.Visible(title.Series?title.Directory:Path.Combine(title.Directory,"movie.strm")) ||
+            (title.Series && !access.Visible(DownloadCatalog.EpisodePath(title,DownloadCatalog.Stem(r.Season,r.Episode)))))
+            throw new UnauthorizedAccessException();
+    }
+
     private async Task Run(Job job,CancellationToken ct)
     {
         var wait=retryAt-DateTimeOffset.UtcNow;
@@ -217,6 +232,7 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
         var t=DownloadCatalog.Find(null,r.Id).SingleOrDefault()??throw new InvalidDataException();
         var root=DownloadLibraries.Resolve(library.GetVirtualFolders(),Plugin.Current.Configuration.Root,r.Destination,t.Series)
             ??throw new InvalidDataException();
+        CheckAccess(job,t,root);
         var streams=await DownloadCatalog.Streams(t,r.Season,r.Episode,r.Codec,ct);
         var video=streams.Video.FirstOrDefault(v=>v.Height==r.Height)??throw new InvalidDataException();
         var audio=streams.Audio.ElementAtOrDefault(DownloadSelection.VoiceIndex(streams.Audio.Select(a=>a.Name).ToArray(),r.Audio,r.Voice));
@@ -256,6 +272,7 @@ public sealed class DownloadQueue(ILibraryManager library, LiftLibraries librari
                 },ct,()=>PreviewImport.Available(work));
             if(PreviewImport.Available(work) is long free && free<new FileInfo(videoPath).Length+(a.Length>0?new FileInfo(audioPath).Length:0)+1024L*1024*1024)throw new IOException();
             await StreamMux.Remux(encoder.EncoderPath,videoPath,a.Length>0?audioPath:null,temp,r.Voice,mp4,ct);
+            CheckAccess(job,t,root);
             lock(jobs)
             {
                 ct.ThrowIfCancellationRequested();

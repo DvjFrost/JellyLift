@@ -46,4 +46,11 @@ values["playbackInfoDto"]=new PlaybackInfoDto(false,7);
 await voice.OnActionExecutionAsync(new(action,filters,values,controller),()=>Task.FromResult(new ActionExecutedContext(action,filters,controller)));
 if(!http.Items.Values.Contains(7)||!http.Items.Values.Contains(true))throw new Exception("playback options");
 Console.WriteLine("PASS public endpoint filters, claims and playback body without Jellyfin.Api");
+var downloadController=plugin.GetType("Lift.DownloadsController",true)!;
+var attrs=downloadController.GetCustomAttributesData().Select(a=>a.AttributeType.Name).ToArray();
+if(!attrs.Contains("AuthorizeAttribute") || !attrs.Contains("DownloadPermissionAttribute"))
+    throw new InvalidOperationException("Downloads must require Jellyfin login and download authorization");
+if(downloadController.GetMethods().SelectMany(m=>m.GetCustomAttributesData()).Any(a=>a.AttributeType.Name=="AllowAnonymousAttribute"))
+    throw new InvalidOperationException("Anonymous access on downloads downloadController");
+Console.WriteLine("PASS download authorization filters");
 record PlaybackInfoDto(bool? EnableDirectPlay,int? AudioStreamIndex);

@@ -18,6 +18,7 @@ public sealed class Settings : BasePluginConfiguration
     public DeviceLimit[] DeviceLimits {get;set;}=[];
     public string VoicePriorities {get;set;}="";
     public bool RememberVoice {get;set;}=true;
+    public string[] DownloadTargets {get;set;}=[];
     public int Port { get; set; } = 8096;
     public string Root { get; set; } = "";
     public int Workers { get; set; } = 1;

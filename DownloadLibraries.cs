@@ -4,7 +4,7 @@ using MediaBrowser.Model.Entities;
 
 namespace Lift;
 
-internal sealed record DownloadDestination(string Id, string Name, string Path, bool Series);
+internal sealed record DownloadDestination(string Id, string Name, string Path, bool Series, string? LibraryId);
 
 internal static class DownloadLibraries
 {
@@ -21,11 +21,13 @@ internal static class DownloadLibraries
                 if (string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location)) continue;
                 var path = Path.GetFullPath(location);
                 if (!Directory.Exists(path) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) continue;
+                // Managed STRM catalogues are never local save targets.
+                if (File.Exists(Path.TrimEndingDirectorySeparator(path)+".catalog")) continue;
                 if (ContainsPath(excluded, path) || ContainsPath(path, excluded)) continue;
                 var normalized = OperatingSystem.IsWindows() ? path.ToUpperInvariant() : path;
                 var identifier = folder.CollectionType + "\0" + folder.Name + "\0" + normalized;
                 var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identifier)));
-                results.Add(new DownloadDestination(fingerprint, folder.Name, path, folder.CollectionType == CollectionTypeOptions.tvshows));
+                results.Add(new DownloadDestination(fingerprint, folder.Name, path, folder.CollectionType == CollectionTypeOptions.tvshows, folder.ItemId));
             }
         }
         return results;

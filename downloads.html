@@ -57,7 +57,7 @@ async function choose(){
  try{
   const libs=(await get('/Libraries')).filter(l=>l.Series===t.Series);
   if(g!==generation)return;
-  fill('Dest',libs.map(l=>[l.Id,l.Name+' · '+l.Path]));
+  fill('Dest',libs.map(l=>[l.Id,l.Path?l.Name+' · '+l.Path:l.Name]));
   f('Hint').textContent=libs.length?'':('Добавьте в Jellyfin отдельную библиотеку '+(t.Series?'сериалов':'фильмов')+' вне папки Lift.');
   if(t.Series){
    const eps=await get('/Episodes?id='+t.Id);if(g!==generation)return;
@@ -155,7 +155,7 @@ async function jobs(){
    }
    box.append(row);
   }
- }catch{msg('Для загрузки требуется доступ администратора.');}
+ }catch{msg('Проверьте право скачивания и доступ к серверу.');}
 }
 page.addEventListener('pageshow',()=>{clearInterval(timer);jobs();timer=setInterval(jobs,10000);});
 page.addEventListener('pagehide',()=>{clearInterval(timer);generation++;});

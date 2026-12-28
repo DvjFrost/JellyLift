@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/docs/jellylift.jpg",
     "versions": [
       {
+        "version": "0.12.0.0",
+        "changelog": "Загрузки для обычных пользователей с правом скачивания. Администратор выбирает разрешённые папки. Пользователи видят только свои задания. При удалённом подключении проверяется разрешение профиля.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/DvjFrost/JellyLift/main/packages/Lift-0.12.0.zip",
+        "checksum": "ac4f1549f573aa98d7fa86f289e59a86",
+        "timestamp": "2026-12-28T22:19:41Z"
+      },
+      {
         "version": "0.11.1.0",
         "changelog": "Убрана зависимость глобальных фильтров Lift от Jellyfin.Api. Исправлена ошибка загрузки /System/Info/Public при недоступности сборки API в контексте плагина.",
         "targetAbi": "12.4.0.0",

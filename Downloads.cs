@@ -39,6 +39,11 @@ internal static class DownloadCatalog
             RecurseSubdirectories=true,MaxRecursionDepth=1,AttributesToSkip=FileAttributes.ReparsePoint})
             .Select(f=>Path.GetFileNameWithoutExtension(f)).Where(n=>Regex.IsMatch(n,@"^S\d+E\d+(-E\d+)?$"))
             .Order().ToArray():[];
+    internal static string EpisodePath(LocalTitle title,string stem)
+    {
+        int season=int.Parse(stem[1..stem.IndexOf('E')]);
+        return Path.Combine(title.Directory,$"Season {season:00}",stem+".strm");
+    }
     internal static string Stem(int season,string label)
     {
         if(season<0||season>9999||!Regex.IsMatch(label??"",@"^[0-9]{1,6}(-[0-9]{1,6})?$"))throw new InvalidDataException();
@@ -65,23 +70,33 @@ internal static class DownloadCatalog
     }
 }
 
-[ApiController,Authorize(Policy="RequiresElevation"),Route("Lift/Downloads")]
+[ApiController,Authorize,DownloadPermission,Route("Lift/Downloads")]
 public sealed class DownloadsController(ILibraryManager library,DownloadQueue queue):ControllerBase
 {
+    private DownloadAccess Access=>DownloadAccess.Current(HttpContext);
+    private IReadOnlyList<DownloadDestination> Targets() =>
+        DownloadLibraries.List(library.GetVirtualFolders(),Plugin.Current.Configuration.Root);
+    private bool Visible(LocalTitle title) => Access.Visible(title.Series ? title.Directory :
+        Path.Combine(title.Directory,"movie.strm"));
+    private string[] EpisodesFor(LocalTitle title) => DownloadCatalog.Episodes(title)
+        .Where(stem=>Access.Visible(DownloadCatalog.EpisodePath(title,stem))).ToArray();
+
     [HttpGet("Libraries")]
-    public IActionResult Libraries()=>Ok(DownloadLibraries.List(library.GetVirtualFolders(),Plugin.Current.Configuration.Root));
+    public IActionResult Libraries()=>Ok(Access.Choices(Targets()));
     [HttpGet("Search")]
     public IActionResult Search(string q)=>q.Trim().Length is <2 or >150?BadRequest():
-        Ok(DownloadCatalog.Find(q.Trim()).Select(t=>new{t.Id,t.Name,t.Series}));
+        Ok(DownloadCatalog.Find(q.Trim()).Where(Visible).Select(t=>new{t.Id,t.Name,t.Series}));
     [HttpGet("Episodes")]
-    public IActionResult Episodes(int id)=>id>0 && DownloadCatalog.Find(null,id).SingleOrDefault() is {} title?
-        Ok(DownloadCatalog.Episodes(title)):NotFound();
+    public IActionResult Episodes(int id)=>id>0 && DownloadCatalog.Find(null,id).SingleOrDefault() is {} title && Visible(title)?
+        Ok(EpisodesFor(title)):NotFound();
     [HttpGet("Options")]
     public async Task<IActionResult> Options(int id,int season,string episode,string codec,CancellationToken ct)
     {
-        if(id<=0||DownloadCatalog.Find(null,id).SingleOrDefault() is not {} t)return NotFound();
+        if(id<=0||DownloadCatalog.Find(null,id).SingleOrDefault() is not {} t || !Visible(t))return NotFound();
         try
         {
+            if(t.Series && !Access.Visible(DownloadCatalog.EpisodePath(t,DownloadCatalog.Stem(season,episode))))
+                return NotFound();
             var variants=await DownloadCatalog.Streams(t,season,episode,codec,ct);
             return Ok(new{Heights=variants.Video.Select(v=>v.Height).Distinct().OrderDescending(),
                 Audio=variants.Audio.Select(a=>a.Name)});
@@ -89,31 +104,32 @@ public sealed class DownloadsController(ILibraryManager library,DownloadQueue qu
         catch(Exception)when(!ct.IsCancellationRequested){return StatusCode(502,"Поток временно недоступен");}
     }
     [HttpGet]
-    public IActionResult Jobs()=>Ok(queue.Status());
+    public IActionResult Jobs()=>Ok(queue.Status(Access));
     [HttpPost]
     public IActionResult Add(DownloadRequest request)
     {
         if(request.Id<1||request.Height<1||request.Audio<0||request.Codec is not ("h264" or "vp9" or "av1")||
            request.Voice.Length>300||request.Episode.Length>15||request.Destination.Length!=64||
            DownloadCatalog.Find(null,request.Id).SingleOrDefault() is not {} title||
-           DownloadLibraries.Resolve(library.GetVirtualFolders(),Plugin.Current.Configuration.Root,request.Destination,title.Series) is not {} root)
+           !Visible(title) || Targets().FirstOrDefault(x=>x.Id==request.Destination && x.Series==title.Series)
+               is not {} dest || !Access.Target(dest))
             return BadRequest();
         try
         {
-            var selection=title.Series?DownloadSelection.Expand(request,DownloadCatalog.Episodes(title)):
+            var selection=title.Series?DownloadSelection.Expand(request,EpisodesFor(title)):
                 request.Season==0&&request.Episode=="0"?[request]:Array.Empty<DownloadRequest>();
             if(selection.Length==0)return BadRequest();
-            var count=queue.Add(selection,title.Name,root,title.Series);
+            var count=queue.Add(selection,title.Name,dest.Path,title.Series,Access);
             return count>0?Accepted(new{Added=count,Skipped=selection.Length-count}):Conflict();
         }
         catch(InvalidDataException){return BadRequest();}
     }
     [HttpDelete("history")]
-    public IActionResult Clear()=>Ok(new{Removed=queue.ClearHistory()});
+    public IActionResult Clear()=>Ok(new{Removed=queue.ClearHistory(Access)});
     [HttpDelete("history/{id:guid}")]
-    public IActionResult Remove(Guid id)=>queue.RemoveHistory(id)?Ok():Conflict();
+    public IActionResult Remove(Guid id)=>queue.RemoveHistory(id,Access)?Ok():Conflict();
     [HttpDelete("batch/{id:guid}")]
-    public IActionResult CancelBatch(Guid id)=>queue.CancelBatch(id)?Ok():NotFound();
+    public IActionResult CancelBatch(Guid id)=>queue.CancelBatch(id,Access)?Ok():NotFound();
     [HttpDelete("{id:guid}")]
-    public IActionResult Cancel(Guid id)=>queue.Cancel(id)?Ok():NotFound();
+    public IActionResult Cancel(Guid id)=>queue.Cancel(id,Access)?Ok():NotFound();
 }

@@ -7,7 +7,7 @@ using System.Xml.Linq;
 
 namespace Lift;
 
-[ApiController,Authorize(Policy="RequiresElevation"),Route("Lift/Admin")]
+[ApiController,Authorize(Policy="RequiresElevation"),DownloadPermission(true),Route("Lift/Admin")]
 public sealed class LiftAdminController:ControllerBase
 {
     internal static Dictionary<int,string> Results(string root)
